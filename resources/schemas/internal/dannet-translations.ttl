@@ -120,6 +120,11 @@ ontolex:writtenRep rdfs:comment "Den skriftlige repræsentation angiver den måd
 
 ontolex:Word rdfs:label "ord"@da .
 ontolex:Word rdfs:comment "Et ord er et leksikalsk opslagsord der består af kun ét ord."@da .
+# TODO: the data has ontolex:MultiwordExpression, with a small w. This label
+# is on the class as the schema file of OntoLex spells it (see
+# external/ontolex.xml), so the page of a multiword expression in dn: shows
+# no Danish label. The editor also writes "flerordsudtryk" and "affiks" (see
+# editable.cljc), where the labels here say "flerords-udtryk" and "affix".
 ontolex:MultiWordExpression rdfs:label "flerords-udtryk"@da .
 ontolex:MultiWordExpression rdfs:comment "Et flerords-udtryk er et leksikalsk opslagsord der består af to eller flere ord."@da .
 ontolex:Affix rdfs:label "affix"@da .

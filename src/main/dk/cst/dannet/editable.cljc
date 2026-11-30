@@ -79,6 +79,9 @@
    ;; The label of a sense starts as the lemma, which is the label of its
    ;; word without the quotes. A word that evokes a synset has a sense in it
    ;; already, since the build writes that link from the senses.
+   ;;
+   ;; TODO: number the label of a new sense as DDO does, e.g. hund_1§1, once
+   ;; it is settled how DanNet numbers a sense that it makes itself.
    :entries
    (merge
      '{:ontolex/LexicalSense

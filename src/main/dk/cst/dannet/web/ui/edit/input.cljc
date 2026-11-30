@@ -127,6 +127,11 @@
                                                                (first))]
                                           (.preventDefault e)
                                           (choose! result)))))}]
+       ;; TODO: the line also shows above results with the same text, so a
+       ;;       second word with one lemma is a click away. It could come
+       ;;       after such results, or say that the word exists.
+       ;; TODO: say why a text gets no line when it fits no template, e.g. a
+       ;;       lone hyphen or a text with two spaces in a row.
        (when offer
          [:button.search-dialog__new {:type     "button"
                                       :on-click #(on-new @text)}

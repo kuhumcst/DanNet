@@ -69,6 +69,10 @@
              :hiccup-fn   (fn [{:keys [rdfs/label]} _]
                             [:strong (str label)])}))
 
+;; TODO: tell two words with the same lemma and part of speech apart when
+;;       one of them has no number from DDO, e.g. the two adjectives "lys".
+;;       The start of a definition under the lemma would do it, but the
+;;       search doesn't fetch definitions.
 (def word
   "A word of DanNet, typed as its ID or found by the start of its lemma,
   which the server looks up.

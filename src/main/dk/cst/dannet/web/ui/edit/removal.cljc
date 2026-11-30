@@ -65,6 +65,8 @@
     {:value n
      :label (i18n/da-en languages (form da) (form en))}))
 
+;; TODO: say why an orphan can't stay alone, e.g. that a word would have no
+;;       sense left. The step only says that it can't.
 (defn- orphans-step
   "The step that asks which of the `orphans` go too, for a reader with
   `languages`."

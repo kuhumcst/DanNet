@@ -361,6 +361,9 @@
                                                classes))
                                 pending)
         value-fn  (:value-fn search)
+        ;; TODO: leave out an entry whose link the pending changes remove,
+        ;;       e.g. a word whose sense in the synset is being removed. It
+        ;;       is refused as taken today.
         taken     (when (:once template)
                     (into (entry/known template inverses entity given gap)
                           (entry/linked template changes given s gap)))
