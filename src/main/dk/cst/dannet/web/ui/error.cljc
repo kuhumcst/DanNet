@@ -58,13 +58,17 @@
 
 (defn marked
   "The `text` with a wavy line under it, as a misspelt word has, and the
-  `reason` why it is marked. The reason is a tooltip, and a screen reader
-  says it after the text.
+  `reason` why it is marked. A screen reader says the reason after the text,
+  and the page shows it while the pointer or the focus is on the text, as it
+  does for a marker (see rdf/marker).
 
   It marks a single text that something is wrong with, e.g. a value that
   fails to render or a typed text that isn't a value."
   [text reason]
-  [:span.marked {:title reason}
+  [:span.marked {:data-reason reason
+                 :tab-index   0
+                 :on-key-down #(when (= "Escape" (.-key %))
+                                 (.blur (.-currentTarget %)))}
    text
    [:span.visually-hidden ": " reason]])
 

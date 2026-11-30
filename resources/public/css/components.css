@@ -567,15 +567,17 @@ span.set__right-bracket {
 
 /* A marker (see ui.rdf/marker) is a symbol that stands for a reason: a
    character such as ∴, or an icon such as the padlock of edit mode. */
-span.marker {
+span.marker,
+span.marked {
     position: relative;
     cursor: help;
 }
 
-/* The reason shows below the marker while the pointer or the focus is on
-   it, so that a keyboard and a tap reach it too. Its text is the name of
-   the marker, and it is set like plain text whatever the marker is in. */
-.marker:is(:hover, :focus)::after {
+/* The reason shows below a marker, or below a marked text (see further
+   down), while the pointer or the focus is on it, so that a keyboard and a
+   tap reach it too. The text is the name of the marker, and it is set like
+   plain text whatever the marker is in. */
+:is(.marker, .marked):is(:hover, :focus)::after {
     content: attr(aria-label);
     position: absolute;
     top: 100%;
@@ -598,6 +600,20 @@ span.marker {
     color: white;
     background: var(--color-dark);
     border-radius: var(--border-radius-s);
+}
+
+/* On a narrow screen the reason is a bar at the bottom of the screen, where
+   it has room and a finger doesn't cover it. */
+@media only screen and (max-width: 700px) {
+    :is(.marker, .marked):is(:hover, :focus)::after {
+        position: fixed;
+        top: auto;
+        right: var(--spacing-m);
+        bottom: var(--spacing-m);
+        left: var(--spacing-m);
+        width: auto;
+        max-width: none;
+    }
 }
 
 /* The marker of a row or of a blank node is a muted character before what
@@ -1156,14 +1172,14 @@ details.message > summary {
 /* A marked text (see ui.error/marked) has a wavy red line under it, as a
    misspelt word has: a value that fails to render, or a typed text that
    isn't a value, both in its input and in the closed field that keeps it.
-   The reason is a tooltip of the text. */
+   Its reason shows as that of a marker does. */
 .marked {
     text-decoration: underline wavy var(--color-dannet);
     text-decoration-skip-ink: none;
 }
 
-span.marked {
-    cursor: help;
+.marked:is(:hover, :focus)::after {
+    content: attr(data-reason);
 }
 
 }

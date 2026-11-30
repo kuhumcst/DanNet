@@ -32,8 +32,9 @@
 #
 # TODO: give the SPARQL constraints a Danish message too. SHACL allows a
 # message in each language on such a constraint (section 5.2), but Jena 6.2.0
-# fails to parse more than one. Until it does, each has its Danish message in
-# a TODO above the English one, here and in editorial.ttl.
+# fails to parse more than one (see apache/jena issue 3817, which is about
+# two messages in one language). Until it does, each has its Danish message
+# in a TODO above the English one, here and in editorial.ttl.
 #
 # NOTE: wn:definition is intentionally NOT required on synsets here; that rule
 # lives in editorial.ttl, gating newly edited data only.

@@ -426,15 +426,18 @@
   "The `symbol` that stands for the `reason`, e.g. ∴ in a row of inferred
   data. The reason is the name that a screen reader says, and the page
   shows it while the pointer or the focus is on the marker. So a marker can
-  take the focus, also from a keyboard or by a tap.
+  take the focus, also from a keyboard or by a tap, and Escape lets go of it
+  again.
 
   A marker that is drawn as an icon has no symbol but a `class`, e.g. the
   padlock of a row that can't be edited."
   [symbol reason & [class]]
-  [:span.marker {:class      class
-                 :role       "img"
-                 :aria-label reason
-                 :tab-index  0}
+  [:span.marker {:class       class
+                 :role        "img"
+                 :aria-label  reason
+                 :tab-index   0
+                 :on-key-down #(when (= "Escape" (.-key %))
+                                 (.blur (.-currentTarget %)))}
    symbol])
 
 (defn- blank-node-container

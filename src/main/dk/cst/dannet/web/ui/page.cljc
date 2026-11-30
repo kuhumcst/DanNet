@@ -165,13 +165,13 @@
   [{:keys [languages anomaly] :as opts}]
   [:article.document {:lang (i18n/da-en languages "da" "en")}
    [:h1 (i18n/da-en languages "Noget gik galt" "Something went wrong")]
-   (if anomaly
-     (error/message :error
+   (error/message :error
+                  (if anomaly
                     (i18n/localize languages (:message anomaly))
-                    (:details anomaly))
-     [:p (i18n/da-en languages
-           "Der opstod en fejl under indlæsning af denne side."
-           "An error occurred while loading this page.")])
+                    (i18n/da-en languages
+                      "Der opstod en fejl under indlæsning af denne side."
+                      "An error occurred while loading this page."))
+                  (:details anomaly))
    [:ul
     [:li [:a {:href "javascript:location.reload()"}
           (i18n/da-en languages "Genindlæs siden" "Reload the page")]

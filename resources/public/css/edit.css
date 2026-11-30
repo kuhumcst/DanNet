@@ -389,10 +389,13 @@ textarea.edit-value__input {
 }
 
 /* The mark of a value that must stay is at the right end of its field, so
-   its reason opens to the left. */
-.edit-value__required:is(:hover, :focus)::after {
-    left: auto;
-    right: 0;
+   its reason opens to the left, where the screen is wide enough for a
+   reason below its marker. */
+@media only screen and (min-width: 701px) {
+    .edit-value__required:is(:hover, :focus)::after {
+        left: auto;
+        right: 0;
+    }
 }
 
 td.attr-name > .padlock {

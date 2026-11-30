@@ -25,9 +25,11 @@
         "the text can be content with markup of its own")))
 
 (deftest marked
-  (is (= (str "<span title=\"Skal være et tal\" class=\"marked\">"
+  (is (= (str "<span data-reason=\"Skal være et tal\" tabindex=\"0\""
+              " class=\"marked\">"
               "tolv"
               "<span class=\"visually-hidden\">: Skal være et tal</span>"
               "</span>")
          (rum/render-static-markup (error/marked "tolv" "Skal være et tal")))
-      "the reason is a tooltip, and hidden text after the marked text"))
+      "the reason is hidden text after the marked text, which can take the
+      focus to show it"))
