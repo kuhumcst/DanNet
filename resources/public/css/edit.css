@@ -155,18 +155,6 @@ article.changes section h2 {
     overflow-wrap: anywhere;
 }
 
-/* After a check, a change that breaks a rule has the message of the rule
-   below it. An error blocks the change, and a warning doesn't. */
-.check-problem {
-    margin: var(--spacing-xs) 0 0 0;
-    font-size: var(--font-size-s);
-    color: var(--color-dannet);
-}
-
-.check-problem--warning {
-    color: var(--color-muted);
-}
-
 /* A value that replaces another is shown below the one that it replaces,
    as far from it as one field is from the next. */
 .edit-value__old {
@@ -291,15 +279,6 @@ textarea.edit-value__input {
     margin-bottom: calc(-1 * var(--spacing-xs));
 }
 
-/* An entered text that isn't a value stays as it was typed, with a wavy red
-   line under it, as a misspelt word has: in the input, and in the closed
-   field that keeps it (see ui.edit.input/text-input). */
-.edit-value__input[aria-invalid="true"],
-ins.edit-value__content--invalid {
-    text-decoration: underline wavy var(--color-dannet);
-    text-decoration-skip-ink: none;
-}
-
 /* The buttons are in the middle of the first line, however tall they are. */
 .edit-value__actions {
     display: flex;
@@ -353,13 +332,8 @@ ins.edit-value__content--invalid {
 .edit-value__icon--add { mask: url('/images/add.svg') center / contain no-repeat; }
 
 /* A value that its row must keep has a 1 in a ring where the cross would be,
-   and its tooltip says why (see ui.edit.control/required-mark). */
-.edit-value__required {
-    cursor: help;
-}
-
-/* The ring is a little larger than the other icons, so that the digit has
-   room. */
+   and its tooltip says why (see ui.edit.control/required-mark). The ring is
+   a little larger than the other icons, so that the digit has room. */
 .edit-value__icon--one {
     width: var(--font-size-s);
     height: var(--font-size-s);
@@ -403,7 +377,6 @@ ins.edit-value__content--invalid {
     height: 0.8em;
     background-color: var(--color-muted);
     mask: url('/images/lock.svg') center / contain no-repeat;
-    cursor: help;
 }
 
 td.attr-name > .padlock {
@@ -685,11 +658,6 @@ table.attr-val tr.locked > td:last-child > span[lang]:not(.set-link)::after {
 
 .wizard__details > .wizard__rows {
     margin-top: var(--spacing-m);
-}
-
-/* A warning has the colour of an error of the check (see .check-problem). */
-.wizard__warning {
-    color: var(--color-dannet);
 }
 
 /* The buttons of a wizard are in a row below a line. The one that confirms

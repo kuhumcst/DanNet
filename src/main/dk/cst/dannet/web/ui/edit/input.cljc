@@ -11,6 +11,7 @@
             [dk.cst.dannet.web.ui.edit.dialog :as dialog]
             [dk.cst.dannet.web.ui.edit.focus :as focus]
             [dk.cst.dannet.web.ui.edit.session :as session]
+            [dk.cst.dannet.web.ui.error :as error]
             [dk.cst.dannet.web.ui.rdf :as rdf]))
 
 (defn removal-reason
@@ -148,7 +149,7 @@
        [:div.search-dialog__body
         (cond
           @failed?
-          [:p failure]
+          (error/message :error failure)
 
           (nil? @results)
           nil
@@ -352,6 +353,8 @@
       {:default-value (or draft old-text)
        :lang          lang'
        :aria-label    label
+       ;; a text that isn't a value has the wavy line of error/marked
+       :class         (when invalid?' "marked")
        :aria-invalid  (when invalid?' "true")
        :title         (when invalid?' (or @refusal message))
        :auto-focus    true

@@ -118,6 +118,29 @@
     (is (empty? (changes/other-problems results [{:resource :dn/word-1}
                                                  {:resource :dn/synset-1}])))))
 
+(deftest problem-details
+  (is (= (str "Regel: dns:EditorialWordShape-partOfSpeech\n"
+              "Egenskab: wn:partOfSpeech\n"
+              "Værdi: wn:adverb")
+         (changes/problem-details
+           ["da" "en"]
+           {:source-shape :dns/EditorialWordShape-partOfSpeech
+            :path         :wn/partOfSpeech
+            :value        :wn/adverb}))
+      "the rule, the property and the value of a result")
+  (is (= "Rule: dns:EditorialWordLemmaShape-writtenRep\nValue: \"kø ter\"@da"
+         (changes/problem-details
+           ["en" nil "da"]
+           {:source-shape :dns/EditorialWordLemmaShape-writtenRep
+            :value        #rdf/langstring ["kø ter" "da"]}))
+      "a text has its language, and a missing fact has no line")
+  (is (= "Egenskab: ontolex:canonicalForm/ontolex:writtenRep"
+         (changes/problem-details
+           ["da" "en"]
+           {:path (str "<http://www.w3.org/ns/lemon/ontolex#canonicalForm>/"
+                       "<http://www.w3.org/ns/lemon/ontolex#writtenRep>")}))
+      "a longer path has prefixed names for its IRIs"))
+
 (deftest check-summaries
   (let [summary #(#'changes/check-summary ["en"] %)
         error   {:severity :sh/Violation}
@@ -255,7 +278,9 @@ dn:word-1 ontolex:canonicalForm [ ontolex:writtenRep \"hund\"@da ] .")
         result  (fn [n]
                   {:focus-node (keyword "dn" (str "synset-9" n))
                    :severity   :sh/Warning
-                   :message    "should have a hypernym"})]
+                   :message    #{#rdf/langstring ["bør have et overbegreb" "da"]
+                                 #rdf/langstring ["should have a hypernym"
+                                                  "en"]}})]
     (is (= [:dn/synset-1] (map :resource (changes/sections [removal] {})))
         "a resource that only refers to a removed one has no section")
     (is (str/includes? (change/submission [removal] {})
@@ -280,8 +305,14 @@ dn:word-1 ontolex:canonicalForm [ ontolex:writtenRep \"hund\"@da ] .")
     (testing "what the check says about other resources"
       (let [few  (html (assoc opts :check {:results (map result (range 3))}))
             many (html (assoc opts :check {:results (map result (range 50))}))]
-        (is (= 3 (count (re-seq #"should have a hypernym" few)))
-            "is listed for each of a few")
-        (is (= 1 (count (re-seq #"should have a hypernym" many)))
+        (is (= 3 (count (re-seq #"bør have et overbegreb" few)))
+            "is listed for each of a few, in the language of the reader")
+        (is (= 1 (count (re-seq #"bør have et overbegreb" many)))
             "and summed up by message for many")
-        (is (str/includes? many "Ressourcer: 50"))))))
+        (is (str/includes? many "Ressourcer: 50"))
+        (is (str/includes?
+              (html (assoc opts
+                      :languages ["en" nil "da"]
+                      :check {:results [(result 1)]}))
+              "<span lang=\"en\">should have a hypernym</span>")
+            "an English reader gets the English message")))))

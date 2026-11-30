@@ -222,7 +222,7 @@
     resource lacks;
   - :source-shape and :constraint-component, the shape and its kind of rule;
   - :severity, :sh/Violation or :sh/Warning;
-  - :message, the text of the shape, which is in English."
+  - :message, the messages of the shape as a set, one for each language."
   ([db]
    (validate db @shapes))
   ([db ^Shapes shapes]

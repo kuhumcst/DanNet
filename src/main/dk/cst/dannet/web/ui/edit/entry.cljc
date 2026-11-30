@@ -20,6 +20,7 @@
             [dk.cst.dannet.web.ui.edit.removal :as removal]
             [dk.cst.dannet.web.ui.edit.session :as session]
             [dk.cst.dannet.web.ui.edit.value :as value]
+            [dk.cst.dannet.web.ui.error :as error]
             [dk.cst.dannet.web.ui.rdf :as rdf]))
 
 (rum/defcs entry-field < (rum/local false ::editing?)
@@ -207,9 +208,10 @@
         languages
         {:title    (removal/title languages)
          :on-close on-close}
-        [:p (i18n/da-en languages
-              "Ressourcen kunne ikke hentes. Prøv igen."
-              "The resource couldn't be fetched. Try again.")])
+        (error/message :error
+                       (i18n/da-en languages
+                         "Ressourcen kunne ikke hentes. Prøv igen."
+                         "The resource couldn't be fetched. Try again.")))
 
       parts
       (let [labelled (update opts :k->label

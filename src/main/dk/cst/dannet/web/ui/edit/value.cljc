@@ -12,6 +12,7 @@
             [dk.cst.dannet.web.ui.edit.input :as input]
             [dk.cst.dannet.web.ui.edit.row :as row]
             [dk.cst.dannet.web.ui.edit.session :as session]
+            [dk.cst.dannet.web.ui.error :as error]
             [dk.cst.dannet.web.ui.origin :as origin]
             [dk.cst.dannet.web.ui.rdf :as rdf]))
 
@@ -40,11 +41,10 @@
                                   (:property blank-node))))))
 
 (defn invalid-content
-  "The content of a closed field whose entered text `s` isn't a value. The
-  `message` says why to a reader who can't see the wavy line under it."
+  "The content of a closed field whose entered text `s` isn't a value: the
+  text, marked with the `message` that says why (see error/marked)."
   [s message]
-  [:ins.edit-value__content.edit-value__content--invalid
-   s [:span.visually-hidden ": " message]])
+  [:ins.edit-value__content (error/marked s message)])
 
 (defn move-note
   "The note of a value that has moved from one row to another, for a reader

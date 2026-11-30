@@ -160,13 +160,15 @@
 (rum/defc error
   "User-friendly error page shown when a page component fails to render.
 
-  When an :anomaly is present in `opts`, it is rendered below the friendly
-  links via `error/anomaly-fallback` to give specific details."
+  With an :anomaly in `opts`, the page shows its message, which opens to
+  show its details."
   [{:keys [languages anomaly] :as opts}]
   [:article.document {:lang (i18n/da-en languages "da" "en")}
    [:h1 (i18n/da-en languages "Noget gik galt" "Something went wrong")]
    (if anomaly
-     (error/anomaly-fallback anomaly languages)
+     (error/message :error
+                    (i18n/localize languages (:message anomaly))
+                    (:details anomaly))
      [:p (i18n/da-en languages
            "Der opstod en fejl under indlæsning af denne side."
            "An error occurred while loading this page.")])

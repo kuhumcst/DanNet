@@ -30,7 +30,8 @@
   - :resource-fn, a function that draws a resource in a text;
   - :done, the text of the button that confirms."
   (:require [rum.core :as rum]
-            [dk.cst.dannet.web.i18n :as i18n]))
+            [dk.cst.dannet.web.i18n :as i18n]
+            [dk.cst.dannet.web.ui.error :as error]))
 
 (def show-modal
   "A mixin that opens a <dialog> as a modal when it is drawn. The focus
@@ -235,8 +236,10 @@
         (when (seq choices)
           (choices-list choices current draw
                         #(reset! (::answers state) (assoc current %1 %2))))
+        ;; the button that confirms refers to the warning by this id
         (when warning
-          [:p#wizard-warning.wizard__warning warning])
+          (update (error/message :warning warning)
+                  1 assoc :id "wizard-warning"))
         (when (seq details)
           (details-list details draw))]
        (footer languages

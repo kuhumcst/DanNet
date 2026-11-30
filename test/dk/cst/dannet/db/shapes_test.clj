@@ -131,10 +131,13 @@ dn:synset-2 a ontolex:LexicalConcept ; rdfs:label \"{a}\" ;
 (deftest hypernym-shapes
   ;; SPARQL constraints all report :sh/SPARQLConstraintComponent and Jena's
   ;; ReportEntry#sourceConstraint holds the shape, so the individual
-  ;; constraint is identified by :severity + :message instead.
+  ;; constraint is identified by :severity + :message instead. Jena only
+  ;; parses one message on a SPARQL constraint, so the set holds one.
   (let [entry-info (fn [ttl]
                      (->> (validate-ttl ttl) :results
-                          (map (juxt :source-shape :severity :message)) set))]
+                          (map (juxt :source-shape :severity
+                                     (comp first :message)))
+                          set))]
     (testing "self-hypernymy is a violation"
       (is (contains? (entry-info "
 dn:synset-2 a ontolex:LexicalConcept ; rdfs:label \"{a}\" ;

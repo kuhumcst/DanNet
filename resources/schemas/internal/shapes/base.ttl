@@ -27,6 +27,14 @@
 # usual blank nodes) so that validation reports can group violations by a
 # stable shape identity, used e.g. for the violation baseline check.
 #
+# NOTE: each sh:message has a Danish and an English text, here and in the
+# shapes that extend these. The editor shows the one in the reader's language.
+#
+# TODO: give the SPARQL constraints a Danish message too. SHACL allows a
+# message in each language on such a constraint (section 5.2), but Jena 6.2.0
+# fails to parse more than one. Until it does, each has its Danish message in
+# a TODO above the English one, here and in editorial.ttl.
+#
 # NOTE: wn:definition is intentionally NOT required on synsets here; that rule
 # lives in editorial.ttl, gating newly edited data only.
 
@@ -109,19 +117,22 @@ dns:LexicalEntryShape-label a sh:PropertyShape ;
     sh:path rdfs:label ;
     sh:minCount 1 ;
     sh:severity sh:Violation ;
-    sh:message "LexicalEntry must have an rdfs:label." .
+    sh:message "Et opslagsord skal have en rdfs:label."@da ,
+               "LexicalEntry must have an rdfs:label."@en .
 
 dns:LexicalEntryShape-partOfSpeech a sh:PropertyShape ;
     sh:path wn:partOfSpeech ;
     sh:minCount 1 ;
     sh:severity sh:Violation ;
-    sh:message "LexicalEntry must have a wn:partOfSpeech." .
+    sh:message "Et opslagsord skal have en wn:partOfSpeech."@da ,
+               "LexicalEntry must have a wn:partOfSpeech."@en .
 
 dns:LexicalEntryShape-sense a sh:PropertyShape ;
     sh:path ontolex:sense ;
     sh:minCount 1 ;
     sh:severity sh:Violation ;
-    sh:message "LexicalEntry must have at least one ontolex:sense." .
+    sh:message "Et opslagsord skal have mindst én ontolex:sense."@da ,
+               "LexicalEntry must have at least one ontolex:sense."@en .
 
 dns:LexicalEntryShape-canonicalForm a sh:PropertyShape ;
     sh:path ontolex:canonicalForm ;
@@ -129,7 +140,8 @@ dns:LexicalEntryShape-canonicalForm a sh:PropertyShape ;
     sh:maxCount 1 ;
     sh:nodeKind sh:BlankNodeOrIRI ;
     sh:severity sh:Violation ;
-    sh:message "LexicalEntry must have exactly one ontolex:canonicalForm." .
+    sh:message "Et opslagsord skal have præcis én ontolex:canonicalForm."@da ,
+               "LexicalEntry must have exactly one ontolex:canonicalForm."@en .
 
 ## The sequence path also covers dangling canonicalForm blank nodes (GitHub
 ## issue #203): the shape above only checks that the canonicalForm triple
@@ -138,7 +150,8 @@ dns:LexicalEntryShape-writtenRep a sh:PropertyShape ;
     sh:path ( ontolex:canonicalForm ontolex:writtenRep ) ;
     sh:minCount 1 ;
     sh:severity sh:Violation ;
-    sh:message "LexicalEntry must have an ontolex:writtenRep reachable via ontolex:canonicalForm." .
+    sh:message "Et opslagsord skal have en ontolex:writtenRep via sin ontolex:canonicalForm."@da ,
+               "LexicalEntry must have an ontolex:writtenRep reachable via ontolex:canonicalForm."@en .
 
 ## skos:inScheme (GitHub issue #175) is added to every dn: resource during
 ## bootstrapping (see add-in-scheme! in the bootstrap ns); a missing value
@@ -147,7 +160,8 @@ dns:LexicalEntryShape-inScheme a sh:PropertyShape ;
     sh:path skos:inScheme ;
     sh:hasValue <https://wordnet.dk/dannet/data> ;
     sh:severity sh:Warning ;
-    sh:message "LexicalEntry should have skos:inScheme <https://wordnet.dk/dannet/data>." .
+    sh:message "Et opslagsord bør have skos:inScheme <https://wordnet.dk/dannet/data>."@da ,
+               "LexicalEntry should have skos:inScheme <https://wordnet.dk/dannet/data>."@en .
 
 ## ---------------------------------------------------------------------------
 ## LexicalSense (dn:)
@@ -161,13 +175,15 @@ dns:LexicalSenseShape-label a sh:PropertyShape ;
     sh:path rdfs:label ;
     sh:minCount 1 ;
     sh:severity sh:Violation ;
-    sh:message "LexicalSense must have an rdfs:label." .
+    sh:message "En betydning skal have en rdfs:label."@da ,
+               "LexicalSense must have an rdfs:label."@en .
 
 dns:LexicalSenseShape-inScheme a sh:PropertyShape ;
     sh:path skos:inScheme ;
     sh:hasValue <https://wordnet.dk/dannet/data> ;
     sh:severity sh:Warning ;
-    sh:message "LexicalSense should have skos:inScheme <https://wordnet.dk/dannet/data>." .
+    sh:message "En betydning bør have skos:inScheme <https://wordnet.dk/dannet/data>."@da ,
+               "LexicalSense should have skos:inScheme <https://wordnet.dk/dannet/data>."@en .
 
 ## ---------------------------------------------------------------------------
 ## LexicalConcept (dn: synsets)
@@ -183,13 +199,15 @@ dns:LexicalConceptShape-label a sh:PropertyShape ;
     sh:path rdfs:label ;
     sh:minCount 1 ;
     sh:severity sh:Violation ;
-    sh:message "LexicalConcept (synset) must have an rdfs:label." .
+    sh:message "Et synset skal have en rdfs:label."@da ,
+               "LexicalConcept (synset) must have an rdfs:label."@en .
 
 dns:LexicalConceptShape-inScheme a sh:PropertyShape ;
     sh:path skos:inScheme ;
     sh:hasValue <https://wordnet.dk/dannet/data> ;
     sh:severity sh:Warning ;
-    sh:message "LexicalConcept (synset) should have skos:inScheme <https://wordnet.dk/dannet/data>." .
+    sh:message "Et synset bør have skos:inScheme <https://wordnet.dk/dannet/data>."@da ,
+               "LexicalConcept (synset) should have skos:inScheme <https://wordnet.dk/dannet/data>."@en .
 
 ## A synset names one concept, and WN-LMF allows one ILI per synset. The
 ## synsets with several wn:ili in the live data are recorded in
@@ -199,7 +217,8 @@ dns:LexicalConceptShape-ili a sh:PropertyShape ;
     sh:path wn:ili ;
     sh:maxCount 1 ;
     sh:severity sh:Violation ;
-    sh:message "LexicalConcept (synset) must have at most one wn:ili." .
+    sh:message "Et synset må højst have én wn:ili."@da ,
+               "LexicalConcept (synset) must have at most one wn:ili."@en .
 
 ## An ontological type already combines the concepts of a synset, e.g.
 ## dnt:Animal-Object, so a synset has one. No synset has several, in the
@@ -209,7 +228,8 @@ dns:LexicalConceptShape-ontologicalType a sh:PropertyShape ;
     sh:path dns:ontologicalType ;
     sh:maxCount 1 ;
     sh:severity sh:Violation ;
-    sh:message "LexicalConcept (synset) must have at most one dns:ontologicalType." .
+    sh:message "Et synset må højst have én dns:ontologicalType."@da ,
+               "LexicalConcept (synset) must have at most one dns:ontologicalType."@en .
 
 ## Every other synset shape and every type-anchored query (the CSV export,
 ## the lime:concepts statistic, the indegree cache) recognises a synset by its
@@ -222,7 +242,8 @@ dns:SynsetTypeShape a sh:NodeShape ;
     sh:target dns:DanNetLexicalizedTarget ;
     sh:class ontolex:LexicalConcept ;
     sh:severity sh:Violation ;
-    sh:message "A synset (dn: resource with an ontolex:lexicalizedSense) must be typed ontolex:LexicalConcept." .
+    sh:message "Et synset (en dn:-ressource med en ontolex:lexicalizedSense) skal have typen ontolex:LexicalConcept."@da ,
+               "A synset (dn: resource with an ontolex:lexicalizedSense) must be typed ontolex:LexicalConcept."@en .
 
 ## ---------------------------------------------------------------------------
 ## Hypernym hierarchy (dn: synsets): SPARQL-based semantic checks.
@@ -238,6 +259,8 @@ dns:HypernymHierarchyShape a sh:NodeShape ;
 
 dns:HypernymHierarchyShape-selfHypernymy a sh:SPARQLConstraint ;
     sh:prefixes dns:DanNetPrefixes ;
+    ## TODO: add the Danish message once Jena parses two on a SPARQL
+    ## constraint: "Et synset må ikke være sit eget overbegreb."@da
     sh:message "A synset must not be its own hypernym." ;
     sh:select """
 SELECT $this WHERE {
@@ -246,6 +269,8 @@ SELECT $this WHERE {
 
 dns:HypernymHierarchyShape-mutualHypernymy a sh:SPARQLConstraint ;
     sh:prefixes dns:DanNetPrefixes ;
+    ## TODO: add the Danish message once Jena parses two on a SPARQL
+    ## constraint: "To synsets må ikke være overbegreber til hinanden."@da
     sh:message "Two synsets must not be hypernyms of each other." ;
     sh:select """
 SELECT $this ?value WHERE {
@@ -267,6 +292,8 @@ dns:HypernymPOSShape a sh:NodeShape ;
 
 dns:HypernymPOSShape-posAgreement a sh:SPARQLConstraint ;
     sh:prefixes dns:DanNetPrefixes ;
+    ## TODO: add the Danish message once Jena parses two on a SPARQL
+    ## constraint: "Synsettet og dets overbegreb har ord med forskellige ordklasser."@da
     sh:message "Synset and its hypernym are lexicalized by words with different parts of speech." ;
     sh:select """
 SELECT DISTINCT $this ?value WHERE {
@@ -298,6 +325,8 @@ dns:MeronymyHierarchyShape a sh:NodeShape ;
 
 dns:MeronymyHierarchyShape-selfMeronymy a sh:SPARQLConstraint ;
     sh:prefixes dns:DanNetPrefixes ;
+    ## TODO: add the Danish message once Jena parses two on a SPARQL
+    ## constraint: "Et synset må ikke være meronym eller holonym til sig selv."@da
     sh:message "A synset must not be a meronym or holonym of itself." ;
     sh:select """
 SELECT $this WHERE {
@@ -309,6 +338,8 @@ SELECT $this WHERE {
 
 dns:MeronymyHierarchyShape-mutualMeronymy a sh:SPARQLConstraint ;
     sh:prefixes dns:DanNetPrefixes ;
+    ## TODO: add the Danish message once Jena parses two on a SPARQL
+    ## constraint: "Den samme del-helhed-relation må ikke gå begge veje mellem to synsets."@da
     sh:message "The same part-whole relation must not be asserted in both directions between two synsets." ;
     sh:select """
 SELECT $this ?value WHERE {
@@ -327,6 +358,8 @@ dns:MeronymyContradictionShape a sh:NodeShape ;
 
 dns:MeronymyContradictionShape-meroHoloContradiction a sh:SPARQLConstraint ;
     sh:prefixes dns:DanNetPrefixes ;
+    ## TODO: add the Danish message once Jena parses two on a SPARQL
+    ## constraint: "Et synset må ikke have både en mero_*- og en holo_*-relation til det samme synset; en af de to retninger må være forkert."@da
     sh:message "A synset must not have both a mero_* and a holo_* relation to the same synset; one of the two directions must be wrong." ;
     sh:select """
 SELECT DISTINCT $this ?value WHERE {
@@ -349,6 +382,8 @@ dns:NegationContradictionShape a sh:NodeShape ;
 
 dns:NegationContradictionShape-negatedRelation a sh:SPARQLConstraint ;
     sh:prefixes dns:DanNetPrefixes ;
+    ## TODO: add the Danish message once Jena parses two on a SPARQL
+    ## constraint: "Et synset må ikke have en relation, som en owl:NegativePropertyAssertion afviser."@da
     sh:message "A synset must not have a relation that an owl:NegativePropertyAssertion denies." ;
     sh:select """
 SELECT $this ?value WHERE {
@@ -373,6 +408,8 @@ dns:IliRelationShape a sh:NodeShape ;
 
 dns:IliRelationShape-eqTargetsIli a sh:SPARQLConstraint ;
     sh:prefixes dns:DanNetPrefixes ;
+    ## TODO: add the Danish message once Jena parses two on a SPARQL
+    ## constraint: "En eq*-relation skal henvise til et synset og ikke til et ILI-begreb; kun wn:ili må henvise til ILI."@da
     sh:message "An eq* relation must target a synset, not an Interlingual Index entry; only wn:ili may link to the ILI." ;
     sh:select """
 SELECT $this ?value WHERE {
@@ -393,6 +430,8 @@ dns:IliEqSynonymShape a sh:NodeShape ;
 
 dns:IliEqSynonymShape-agreement a sh:SPARQLConstraint ;
     sh:prefixes dns:DanNetPrefixes ;
+    ## TODO: add the Danish message once Jena parses two on a SPARQL
+    ## constraint: "Et synsets wn:ili bør være wn:ili for et af de synsets, som dets wn:eq_synonym henviser til."@da
     sh:message "A synset's wn:ili should be the wn:ili of one of its wn:eq_synonym targets." ;
     sh:select """
 SELECT DISTINCT $this ?value WHERE {
@@ -414,6 +453,8 @@ dns:EqRelationShape a sh:NodeShape ;
 
 dns:EqRelationShape-conflict a sh:SPARQLConstraint ;
     sh:prefixes dns:DanNetPrefixes ;
+    ## TODO: add the Danish message once Jena parses two on a SPARQL
+    ## constraint: "Et synset må ikke henvise til det samme synset med to forskellige eq*-relationer."@da
     sh:message "A synset must not link to the same synset with two different eq* relations." ;
     sh:select """
 SELECT DISTINCT $this ?value WHERE {
@@ -442,7 +483,8 @@ dns:LinkedSenseShape-object a sh:PropertyShape ;
     sh:nodeKind sh:IRI ;
     sh:class ontolex:LexicalSense ;
     sh:severity sh:Violation ;
-    sh:message "dns:linkedSense must target an existing, typed sense in the linked dataset." .
+    sh:message "dns:linkedSense skal henvise til en eksisterende betydning med en type i det tilknyttede datasæt."@da ,
+               "dns:linkedSense must target an existing, typed sense in the linked dataset."@en .
 
 ## Typing alone misses the degenerate synsets absent from DSL's synsets.csv
 ## (388 of the linked synsets), so lexicalization also counts as existence --
@@ -455,6 +497,8 @@ dns:LinkedSynsetShape a sh:NodeShape ;
 
 dns:LinkedSynsetShape-resolvableTarget a sh:SPARQLConstraint ;
     sh:prefixes dns:DanNetPrefixes ;
+    ## TODO: add the Danish message once Jena parses two on a SPARQL
+    ## constraint: "dns:linkedSynset skal henvise til et kendt synset (som har typen for et synset eller har en betydning)."@da
     sh:message "dns:linkedSynset must target a known synset (typed as a lexical concept or carrying a lexicalized sense)." ;
     sh:select """
 SELECT $this ?value WHERE {
@@ -470,6 +514,8 @@ dns:HypernymAnchorShape a sh:NodeShape ;
 
 dns:HypernymAnchorShape-resolvableTarget a sh:SPARQLConstraint ;
     sh:prefixes dns:DanNetPrefixes ;
+    ## TODO: add the Danish message once Jena parses two on a SPARQL
+    ## constraint: "dns:hypernymAnchor skal henvise til et kendt synset (som har typen for et synset eller har en betydning)."@da
     sh:message "dns:hypernymAnchor must target a known synset (typed as a lexical concept or carrying a lexicalized sense)." ;
     sh:select """
 SELECT $this ?value WHERE {

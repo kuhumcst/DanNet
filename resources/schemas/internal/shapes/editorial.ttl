@@ -20,6 +20,9 @@
 # has to be. The editor checks a typed text against the pattern in the
 # browser, so a pattern has to mean the same in JavaScript as in SHACL.
 #
+# TODO: the two SPARQL constraints here only have an English message; see the
+# TODO in base.ttl.
+#
 # NOTE: each node shape of an entry names the base shape of its kind with
 # sh:node, since an edited entry follows the base rules too. The editor reads
 # the base rules through that link (see property-constraints in
@@ -102,7 +105,8 @@ dns:EditorialConceptShape-definition a sh:PropertyShape ;
     sh:maxCount 1 ;
     sh:languageIn ( "da" ) ;
     sh:severity sh:Warning ;
-    sh:message "An edited synset should have exactly one Danish (@da) skos:definition." .
+    sh:message "Et redigeret synset bør have præcis én dansk (@da) skos:definition."@da ,
+               "An edited synset should have exactly one Danish (@da) skos:definition."@en .
 
 ## All 70475 synset labels are a single @da literal of the form {...}.
 dns:EditorialConceptShape-label a sh:PropertyShape ;
@@ -111,7 +115,8 @@ dns:EditorialConceptShape-label a sh:PropertyShape ;
     sh:pattern "^\\{[^{}]+\\}$" ;
     sh:languageIn ( "da" ) ;
     sh:severity sh:Violation ;
-    sh:message "A synset label must be a single @da literal of the form {...}." .
+    sh:message "Et synsets label skal være én @da-tekst af formen {...}."@da ,
+               "A synset label must be a single @da literal of the form {...}."@en .
 
 ## Only 3 legacy synsets lack a lexicalized sense; a new synset without one
 ## would be unreachable from the lexicon.
@@ -120,7 +125,8 @@ dns:EditorialConceptShape-lexicalizedSense a sh:PropertyShape ;
     sh:minCount 1 ;
     sh:nodeKind sh:IRI ;
     sh:severity sh:Violation ;
-    sh:message "An edited synset must be lexicalized by at least one sense." .
+    sh:message "Et redigeret synset skal have mindst én betydning."@da ,
+               "An edited synset must be lexicalized by at least one sense."@en .
 
 ## 69730 of 70475 synsets carry a dns:ontologicalType; presence only warns
 ## since 745 legacy synsets lack one. The base shape of a synset says that
@@ -129,7 +135,8 @@ dns:EditorialConceptShape-ontologicalType a sh:PropertyShape ;
     sh:path dns:ontologicalType ;
     sh:minCount 1 ;
     sh:severity sh:Warning ;
-    sh:message "An edited synset should have a dns:ontologicalType." .
+    sh:message "Et redigeret synset bør have en dns:ontologicalType."@da ,
+               "An edited synset should have a dns:ontologicalType."@en .
 
 ## When present, the value must be a named, typed dnt: ontological type
 ## (cf. ->ontotype in bootstrap/corsem.clj); member atoms are checked by
@@ -139,7 +146,8 @@ dns:EditorialConceptShape-ontologicalTypeValue a sh:PropertyShape ;
     sh:nodeKind sh:IRI ;
     sh:class dns:OntologicalType ;
     sh:severity sh:Violation ;
-    sh:message "dns:ontologicalType must reference a typed dns:OntologicalType resource." .
+    sh:message "dns:ontologicalType skal henvise til en ressource med typen dns:OntologicalType."@da ,
+               "dns:ontologicalType must reference a typed dns:OntologicalType resource."@en .
 
 ## 12069 of 70475 synsets legitimately lack a hypernym (top-level synsets;
 ## adjectives, which link laterally instead), so this can only ever warn.
@@ -147,7 +155,8 @@ dns:EditorialConceptShape-hypernym a sh:PropertyShape ;
     sh:path wn:hypernym ;
     sh:minCount 1 ;
     sh:severity sh:Warning ;
-    sh:message "An edited synset should have a wn:hypernym (roots and e.g. adjectives may legitimately lack one)." .
+    sh:message "Et redigeret synset bør have en wn:hypernym (rødder og f.eks. adjektiver kan med rette mangle en)."@da ,
+               "An edited synset should have a wn:hypernym (roots and e.g. adjectives may legitimately lack one)."@en .
 
 ## A lexicographer file is a code such as "noun.animal": all 71054 are plain
 ## literals without a language (2026-11-12). Its 52 names all have a part of
@@ -159,14 +168,16 @@ dns:EditorialConceptShape-lexfile a sh:PropertyShape ;
     sh:description "Skal være noun, verb, adj eller adv, et punktum og et navn, f.eks. noun.animal"@da ,
                    "Must be noun, verb, adj or adv, a full stop and a name, e.g. noun.animal"@en ;
     sh:severity sh:Violation ;
-    sh:message "wn:lexfile must be a plain literal such as noun.animal, without a language." .
+    sh:message "wn:lexfile skal være en tekst uden sprog, f.eks. noun.animal."@da ,
+               "wn:lexfile must be a plain literal such as noun.animal, without a language."@en .
 
 ## Subjects come in Danish and English: 37188 literals of each (2026-11-12).
 dns:EditorialConceptShape-subject a sh:PropertyShape ;
     sh:path dc:subject ;
     sh:languageIn ( "da" "en" ) ;
     sh:severity sh:Violation ;
-    sh:message "dc:subject must be a @da or @en literal." .
+    sh:message "dc:subject skal være en @da- eller @en-tekst."@da ,
+               "dc:subject must be a @da or @en literal."@en .
 
 ## Each relation of a synset that an editor can add has a shape that names
 ## the shape of its values. 25 relations link a DanNet synset to another: all
@@ -192,175 +203,204 @@ dns:EditorialConceptShape-hypernymValue a sh:PropertyShape ;
     sh:path wn:hypernym ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "wn:hypernym must link to a synset in DanNet." .
+    sh:message "wn:hypernym skal henvise til et synset i DanNet."@da ,
+               "wn:hypernym must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-agent a sh:PropertyShape ;
     sh:path wn:agent ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "wn:agent must link to a synset in DanNet." .
+    sh:message "wn:agent skal henvise til et synset i DanNet."@da ,
+               "wn:agent must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-also a sh:PropertyShape ;
     sh:path wn:also ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "wn:also must link to a synset in DanNet." .
+    sh:message "wn:also skal henvise til et synset i DanNet."@da ,
+               "wn:also must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-attribute a sh:PropertyShape ;
     sh:path wn:attribute ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "wn:attribute must link to a synset in DanNet." .
+    sh:message "wn:attribute skal henvise til et synset i DanNet."@da ,
+               "wn:attribute must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-co_agent_instrument a sh:PropertyShape ;
     sh:path wn:co_agent_instrument ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "wn:co_agent_instrument must link to a synset in DanNet." .
+    sh:message "wn:co_agent_instrument skal henvise til et synset i DanNet."@da ,
+               "wn:co_agent_instrument must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-co_instrument_agent a sh:PropertyShape ;
     sh:path wn:co_instrument_agent ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "wn:co_instrument_agent must link to a synset in DanNet." .
+    sh:message "wn:co_instrument_agent skal henvise til et synset i DanNet."@da ,
+               "wn:co_instrument_agent must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-domain_topic a sh:PropertyShape ;
     sh:path wn:domain_topic ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "wn:domain_topic must link to a synset in DanNet." .
+    sh:message "wn:domain_topic skal henvise til et synset i DanNet."@da ,
+               "wn:domain_topic must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-holo_location a sh:PropertyShape ;
     sh:path wn:holo_location ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "wn:holo_location must link to a synset in DanNet." .
+    sh:message "wn:holo_location skal henvise til et synset i DanNet."@da ,
+               "wn:holo_location must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-holo_member a sh:PropertyShape ;
     sh:path wn:holo_member ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "wn:holo_member must link to a synset in DanNet." .
+    sh:message "wn:holo_member skal henvise til et synset i DanNet."@da ,
+               "wn:holo_member must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-holo_part a sh:PropertyShape ;
     sh:path wn:holo_part ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "wn:holo_part must link to a synset in DanNet." .
+    sh:message "wn:holo_part skal henvise til et synset i DanNet."@da ,
+               "wn:holo_part must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-holo_substance a sh:PropertyShape ;
     sh:path wn:holo_substance ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "wn:holo_substance must link to a synset in DanNet." .
+    sh:message "wn:holo_substance skal henvise til et synset i DanNet."@da ,
+               "wn:holo_substance must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-instance_hypernym a sh:PropertyShape ;
     sh:path wn:instance_hypernym ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "wn:instance_hypernym must link to a synset in DanNet." .
+    sh:message "wn:instance_hypernym skal henvise til et synset i DanNet."@da ,
+               "wn:instance_hypernym must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-involved_patient a sh:PropertyShape ;
     sh:path wn:involved_patient ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "wn:involved_patient must link to a synset in DanNet." .
+    sh:message "wn:involved_patient skal henvise til et synset i DanNet."@da ,
+               "wn:involved_patient must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-mero_location a sh:PropertyShape ;
     sh:path wn:mero_location ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "wn:mero_location must link to a synset in DanNet." .
+    sh:message "wn:mero_location skal henvise til et synset i DanNet."@da ,
+               "wn:mero_location must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-mero_member a sh:PropertyShape ;
     sh:path wn:mero_member ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "wn:mero_member must link to a synset in DanNet." .
+    sh:message "wn:mero_member skal henvise til et synset i DanNet."@da ,
+               "wn:mero_member must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-mero_part a sh:PropertyShape ;
     sh:path wn:mero_part ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "wn:mero_part must link to a synset in DanNet." .
+    sh:message "wn:mero_part skal henvise til et synset i DanNet."@da ,
+               "wn:mero_part must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-mero_substance a sh:PropertyShape ;
     sh:path wn:mero_substance ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "wn:mero_substance must link to a synset in DanNet." .
+    sh:message "wn:mero_substance skal henvise til et synset i DanNet."@da ,
+               "wn:mero_substance must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-patient a sh:PropertyShape ;
     sh:path wn:patient ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "wn:patient must link to a synset in DanNet." .
+    sh:message "wn:patient skal henvise til et synset i DanNet."@da ,
+               "wn:patient must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-result a sh:PropertyShape ;
     sh:path wn:result ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "wn:result must link to a synset in DanNet." .
+    sh:message "wn:result skal henvise til et synset i DanNet."@da ,
+               "wn:result must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-similar a sh:PropertyShape ;
     sh:path wn:similar ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "wn:similar must link to a synset in DanNet." .
+    sh:message "wn:similar skal henvise til et synset i DanNet."@da ,
+               "wn:similar must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-crossPoSHypernym a sh:PropertyShape ;
     sh:path dns:crossPoSHypernym ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "dns:crossPoSHypernym must link to a synset in DanNet." .
+    sh:message "dns:crossPoSHypernym skal henvise til et synset i DanNet."@da ,
+               "dns:crossPoSHypernym must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-nearAntonym a sh:PropertyShape ;
     sh:path dns:nearAntonym ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "dns:nearAntonym must link to a synset in DanNet." .
+    sh:message "dns:nearAntonym skal henvise til et synset i DanNet."@da ,
+               "dns:nearAntonym must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-orthogonalHypernym a sh:PropertyShape ;
     sh:path dns:orthogonalHypernym ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "dns:orthogonalHypernym must link to a synset in DanNet." .
+    sh:message "dns:orthogonalHypernym skal henvise til et synset i DanNet."@da ,
+               "dns:orthogonalHypernym must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-usedFor a sh:PropertyShape ;
     sh:path dns:usedFor ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "dns:usedFor must link to a synset in DanNet." .
+    sh:message "dns:usedFor skal henvise til et synset i DanNet."@da ,
+               "dns:usedFor must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-usedForObject a sh:PropertyShape ;
     sh:path dns:usedForObject ;
     sh:node dns:EditorialSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "dns:usedForObject must link to a synset in DanNet." .
+    sh:message "dns:usedForObject skal henvise til et synset i DanNet."@da ,
+               "dns:usedForObject must link to a synset in DanNet."@en .
 
 dns:EditorialConceptShape-eq_synonym a sh:PropertyShape ;
     sh:path wn:eq_synonym ;
     sh:node dns:EditorialEnglishSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "wn:eq_synonym must link to a synset in the Open English WordNet." .
+    sh:message "wn:eq_synonym skal henvise til et synset i Open English WordNet."@da ,
+               "wn:eq_synonym must link to a synset in the Open English WordNet."@en .
 
 dns:EditorialConceptShape-eqHypernym a sh:PropertyShape ;
     sh:path dns:eqHypernym ;
     sh:node dns:EditorialEnglishSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "dns:eqHypernym must link to a synset in the Open English WordNet." .
+    sh:message "dns:eqHypernym skal henvise til et synset i Open English WordNet."@da ,
+               "dns:eqHypernym must link to a synset in the Open English WordNet."@en .
 
 dns:EditorialConceptShape-eqHyponym a sh:PropertyShape ;
     sh:path dns:eqHyponym ;
     sh:node dns:EditorialEnglishSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "dns:eqHyponym must link to a synset in the Open English WordNet." .
+    sh:message "dns:eqHyponym skal henvise til et synset i Open English WordNet."@da ,
+               "dns:eqHyponym must link to a synset in the Open English WordNet."@en .
 
 dns:EditorialConceptShape-eqSimilar a sh:PropertyShape ;
     sh:path dns:eqSimilar ;
     sh:node dns:EditorialEnglishSynsetValueShape ;
     sh:severity sh:Violation ;
-    sh:message "dns:eqSimilar must link to a synset in the Open English WordNet." .
+    sh:message "dns:eqSimilar skal henvise til et synset i Open English WordNet."@da ,
+               "dns:eqSimilar must link to a synset in the Open English WordNet."@en .
 
 ## All 8015 wn:ili values are IRIs of the Interlingual Index (2026-11-23).
 dns:EditorialConceptShape-iliValue a sh:PropertyShape ;
@@ -370,7 +410,8 @@ dns:EditorialConceptShape-iliValue a sh:PropertyShape ;
     sh:description "Skal være et ILI-begreb, f.eks. ili:i46360"@da ,
                    "Must be an ILI concept, e.g. ili:i46360"@en ;
     sh:severity sh:Violation ;
-    sh:message "wn:ili must link to a concept of the Interlingual Index." .
+    sh:message "wn:ili skal henvise til et ILI-begreb."@da ,
+               "wn:ili must link to a concept of the Interlingual Index."@en .
 
 ## 623 synsets have a gender, never more than one: dns:Female (377) or
 ## dns:Male (246) (2026-11-23).
@@ -379,7 +420,8 @@ dns:EditorialConceptShape-gender a sh:PropertyShape ;
     sh:maxCount 1 ;
     sh:in ( dns:Female dns:Male ) ;
     sh:severity sh:Violation ;
-    sh:message "dns:gender must be dns:Female or dns:Male." .
+    sh:message "dns:gender skal være dns:Female eller dns:Male."@da ,
+               "dns:gender must be dns:Female or dns:Male."@en .
 
 ## A sentiment is a blank node without a type, so its shape has no target of
 ## its own and the synset names it with sh:node. The 181 sentiments in dn:
@@ -392,7 +434,8 @@ dns:EditorialConceptShape-sentiment a sh:PropertyShape ;
     sh:maxCount 1 ;
     sh:node dns:EditorialSentimentShape ;
     sh:severity sh:Violation ;
-    sh:message "A synset has at most one dns:sentiment, with a single marl:hasPolarity." .
+    sh:message "Et synset har højst én dns:sentiment med en enkelt marl:hasPolarity."@da ,
+               "A synset has at most one dns:sentiment, with a single marl:hasPolarity."@en .
 
 dns:EditorialSentimentShape a sh:NodeShape ;
     sh:property dns:EditorialSentimentShape-hasPolarity .
@@ -403,7 +446,8 @@ dns:EditorialSentimentShape-hasPolarity a sh:PropertyShape ;
     sh:maxCount 1 ;
     sh:in ( marl:Positive marl:Negative ) ;
     sh:severity sh:Violation ;
-    sh:message "marl:hasPolarity must be marl:Positive or marl:Negative." .
+    sh:message "marl:hasPolarity skal være marl:Positive eller marl:Negative."@da ,
+               "marl:hasPolarity must be marl:Positive or marl:Negative."@en .
 
 ## All 667 member atoms across the live dnt: bags are dnc: concepts; a newly
 ## minted ontotype must keep it that way.
@@ -414,6 +458,8 @@ dns:EditorialOntotypeShape a sh:NodeShape ;
 
 dns:EditorialOntotypeShape-dncMembers a sh:SPARQLConstraint ;
     sh:prefixes dns:EditorialPrefixes ;
+    ## TODO: add the Danish message once Jena parses two on a SPARQL
+    ## constraint: "Hvert medlem (rdf:_N) af en ontologisk type skal være et dnc:-begreb."@da
     sh:message "Every member (rdf:_N) of an ontological type must be a dnc: concept." ;
     sh:select """
 SELECT $this ?value WHERE {
@@ -440,7 +486,8 @@ dns:EditorialWordShape-label a sh:PropertyShape ;
                    "Must be a word in double quotes, e.g. \"hund\""@en ;
     sh:languageIn ( "da" ) ;
     sh:severity sh:Violation ;
-    sh:message "A word label must be a single @da literal of the form \"...\"." .
+    sh:message "Et ords label skal være én @da-tekst af formen \"...\"."@da ,
+               "A word label must be a single @da literal of the form \"...\"."@en .
 
 ## Current editorial policy admits three parts of speech (the survey found no
 ## others and never more than one per word); extend the list as policy does,
@@ -450,7 +497,8 @@ dns:EditorialWordShape-partOfSpeech a sh:PropertyShape ;
     sh:maxCount 1 ;
     sh:in ( wn:noun wn:verb wn:adjective ) ;
     sh:severity sh:Violation ;
-    sh:message "wn:partOfSpeech must be one of wn:noun, wn:verb, or wn:adjective." .
+    sh:message "wn:partOfSpeech skal være wn:noun, wn:verb eller wn:adjective."@da ,
+               "wn:partOfSpeech must be one of wn:noun, wn:verb, or wn:adjective."@en .
 
 ## A form is a blank node without a type, so its shape has no target of its
 ## own and the word names it with sh:node. All 62039 canonical forms and all
@@ -459,13 +507,15 @@ dns:EditorialWordShape-canonicalForm a sh:PropertyShape ;
     sh:path ontolex:canonicalForm ;
     sh:node dns:EditorialFormShape ;
     sh:severity sh:Violation ;
-    sh:message "A canonical form must have a single @da ontolex:writtenRep, and at most one dns:stressedRep." .
+    sh:message "En opslagsform skal have én @da ontolex:writtenRep og højst én dns:stressedRep."@da ,
+               "A canonical form must have a single @da ontolex:writtenRep, and at most one dns:stressedRep."@en .
 
 dns:EditorialWordShape-otherForm a sh:PropertyShape ;
     sh:path ontolex:otherForm ;
     sh:node dns:EditorialFormShape ;
     sh:severity sh:Violation ;
-    sh:message "An other form must have a single @da ontolex:writtenRep, and at most one dns:stressedRep." .
+    sh:message "En anden form skal have én @da ontolex:writtenRep og højst én dns:stressedRep."@da ,
+               "An other form must have a single @da ontolex:writtenRep, and at most one dns:stressedRep."@en .
 
 dns:EditorialFormShape a sh:NodeShape ;
     sh:property dns:EditorialFormShape-writtenRep ,
@@ -477,7 +527,8 @@ dns:EditorialFormShape-writtenRep a sh:PropertyShape ;
     sh:maxCount 1 ;
     sh:languageIn ( "da" ) ;
     sh:severity sh:Violation ;
-    sh:message "ontolex:writtenRep must be a single @da literal." .
+    sh:message "ontolex:writtenRep skal være én @da-tekst."@da ,
+               "ontolex:writtenRep must be a single @da literal."@en .
 
 ## All 76 stressed forms are a @da literal with one stress sign, and no form
 ## has more than one (2026-11-23).
@@ -489,12 +540,15 @@ dns:EditorialFormShape-stressedRep a sh:PropertyShape ;
                    "Must have one stress sign ˈ before the stressed word, e.g. se ˈtil"@en ;
     sh:languageIn ( "da" ) ;
     sh:severity sh:Violation ;
-    sh:message "dns:stressedRep must be a single @da literal with one stress sign." .
+    sh:message "dns:stressedRep skal være én @da-tekst med ét tryktegn."@da ,
+               "dns:stressedRep must be a single @da literal with one stress sign."@en .
 
 ## All 76 stressed forms are the written form of their node with the stress
 ## sign added. The rule is about two values of a form, so it is on the word.
 dns:EditorialWordShape-stressedMatchesWritten a sh:SPARQLConstraint ;
     sh:prefixes dns:EditorialPrefixes ;
+    ## TODO: add the Danish message once Jena parses two on a SPARQL
+    ## constraint: "dns:stressedRep skal være formens ontolex:writtenRep med et tryktegn tilføjet."@da
     sh:message "dns:stressedRep must be the ontolex:writtenRep of its form with a stress sign added." ;
     sh:select """
 SELECT $this ?value WHERE {
@@ -523,7 +577,8 @@ dns:EditorialWordLemmaShape-writtenRep a sh:PropertyShape ;
     sh:path ( ontolex:canonicalForm ontolex:writtenRep ) ;
     sh:pattern "^[^\\s-](\\S*[^\\s-])?$" ;
     sh:severity sh:Violation ;
-    sh:message "The lemma of an ontolex:Word must have no space, and no hyphen at either end." .
+    sh:message "Lemmaet for et ontolex:Word må hverken have mellemrum eller en bindestreg i enderne."@da ,
+               "The lemma of an ontolex:Word must have no space, and no hyphen at either end."@en .
 
 dns:EditorialMultiwordLemmaShape a sh:NodeShape ;
     sh:targetClass ontolex:MultiwordExpression ;
@@ -533,7 +588,8 @@ dns:EditorialMultiwordLemmaShape-writtenRep a sh:PropertyShape ;
     sh:path ( ontolex:canonicalForm ontolex:writtenRep ) ;
     sh:pattern "^\\S+( \\S+)+$" ;
     sh:severity sh:Violation ;
-    sh:message "The lemma of an ontolex:MultiwordExpression must be words with one space between them." .
+    sh:message "Lemmaet for et ontolex:MultiwordExpression skal være ord med ét mellemrum imellem."@da ,
+               "The lemma of an ontolex:MultiwordExpression must be words with one space between them."@en .
 
 dns:EditorialAffixLemmaShape a sh:NodeShape ;
     sh:targetClass ontolex:Affix ;
@@ -543,7 +599,8 @@ dns:EditorialAffixLemmaShape-writtenRep a sh:PropertyShape ;
     sh:path ( ontolex:canonicalForm ontolex:writtenRep ) ;
     sh:pattern "^(-\\S+|\\S+-)$" ;
     sh:severity sh:Violation ;
-    sh:message "The lemma of an ontolex:Affix must have no space, and a hyphen at one end." .
+    sh:message "Lemmaet for et ontolex:Affix må ikke have mellemrum og skal have en bindestreg i den ene ende."@da ,
+               "The lemma of an ontolex:Affix must have no space, and a hyphen at one end."@en .
 
 dns:EditorialSenseShape a sh:NodeShape ;
     sh:targetClass ontolex:LexicalSense ;
@@ -571,7 +628,8 @@ dns:EditorialSenseShape-label a sh:PropertyShape ;
                    "Must be without quotes and braces, e.g. hund_1§1"@en ;
     sh:languageIn ( "da" ) ;
     sh:severity sh:Violation ;
-    sh:message "A sense label must be a single unwrapped @da literal (no quotes or braces)." .
+    sh:message "En betydnings label skal være én @da-tekst uden anførselstegn og klammer."@da ,
+               "A sense label must be a single unwrapped @da literal (no quotes or braces)."@en .
 
 ## A sense is the link between one word and one synset: each of the 77288
 ## senses is the ontolex:sense of exactly one word and the
@@ -582,14 +640,16 @@ dns:EditorialSenseShape-word a sh:PropertyShape ;
     sh:minCount 1 ;
     sh:maxCount 1 ;
     sh:severity sh:Violation ;
-    sh:message "A sense must be the ontolex:sense of exactly one word." .
+    sh:message "En betydning skal være ontolex:sense for præcis ét ord."@da ,
+               "A sense must be the ontolex:sense of exactly one word."@en .
 
 dns:EditorialSenseShape-synset a sh:PropertyShape ;
     sh:path [ sh:inversePath ontolex:lexicalizedSense ] ;
     sh:minCount 1 ;
     sh:maxCount 1 ;
     sh:severity sh:Violation ;
-    sh:message "A sense must be the ontolex:lexicalizedSense of exactly one synset." .
+    sh:message "En betydning skal være ontolex:lexicalizedSense for præcis ét synset."@da ,
+               "A sense must be the ontolex:lexicalizedSense of exactly one synset."@en .
 
 ## A DSL sense is an ID of digits such as "21054863": all 2347 are plain
 ## literals of that form (2026-11-19).
@@ -600,28 +660,32 @@ dns:EditorialSenseShape-dslSense a sh:PropertyShape ;
     sh:description "Skal være et ID af cifre, f.eks. 21054863"@da ,
                    "Must be an ID of digits, e.g. 21054863"@en ;
     sh:severity sh:Violation ;
-    sh:message "dns:dslSense must be a plain literal of digits, without a language." .
+    sh:message "dns:dslSense skal være en tekst af cifre uden sprog."@da ,
+               "dns:dslSense must be a plain literal of digits, without a language."@en .
 
 ## All 63277 examples are @da literals (2026-11-12).
 dns:EditorialSenseShape-senseExample a sh:PropertyShape ;
     sh:path lexinfo:senseExample ;
     sh:languageIn ( "da" ) ;
     sh:severity sh:Violation ;
-    sh:message "lexinfo:senseExample must be a @da literal." .
+    sh:message "lexinfo:senseExample skal være en @da-tekst."@da ,
+               "lexinfo:senseExample must be a @da literal."@en .
 
 ## All 2609 usage notes are @da literals (2026-11-12).
 dns:EditorialSenseShape-usageNote a sh:PropertyShape ;
     sh:path lexinfo:usageNote ;
     sh:languageIn ( "da" ) ;
     sh:severity sh:Violation ;
-    sh:message "lexinfo:usageNote must be a @da literal." .
+    sh:message "lexinfo:usageNote skal være en @da-tekst."@da ,
+               "lexinfo:usageNote must be a @da literal."@en .
 
 ## Comments come in Danish and English: 49 literals of each (2026-11-12).
 dns:EditorialSenseShape-comment a sh:PropertyShape ;
     sh:path rdfs:comment ;
     sh:languageIn ( "da" "en" ) ;
     sh:severity sh:Violation ;
-    sh:message "rdfs:comment must be a @da or @en literal." .
+    sh:message "rdfs:comment skal være en @da- eller @en-tekst."@da ,
+               "rdfs:comment must be a @da or @en literal."@en .
 
 ## All 59 alternative labels are @da literals without quotes or braces, as
 ## the label of a sense is (2026-11-23).
@@ -632,7 +696,8 @@ dns:EditorialSenseShape-altLabel a sh:PropertyShape ;
                    "Must be without quotes and braces, e.g. hund_1§1"@en ;
     sh:languageIn ( "da" ) ;
     sh:severity sh:Violation ;
-    sh:message "skos:altLabel must be an unwrapped @da literal (no quotes or braces)." .
+    sh:message "skos:altLabel skal være en @da-tekst uden anførselstegn og klammer."@da ,
+               "skos:altLabel must be an unwrapped @da literal (no quotes or braces)."@en .
 
 ## The three marks below each have few values in use, and a sense never has
 ## more than one of each (2026-11-23). Extend a list as the policy does.
@@ -642,7 +707,8 @@ dns:EditorialSenseShape-frequency a sh:PropertyShape ;
     sh:maxCount 1 ;
     sh:in ( lexinfo:rarelyUsed ) ;
     sh:severity sh:Violation ;
-    sh:message "lexinfo:frequency must be lexinfo:rarelyUsed." .
+    sh:message "lexinfo:frequency skal være lexinfo:rarelyUsed."@da ,
+               "lexinfo:frequency must be lexinfo:rarelyUsed."@en .
 
 ## All 433 datings are lexinfo:old.
 dns:EditorialSenseShape-dating a sh:PropertyShape ;
@@ -650,7 +716,8 @@ dns:EditorialSenseShape-dating a sh:PropertyShape ;
     sh:maxCount 1 ;
     sh:in ( lexinfo:old ) ;
     sh:severity sh:Violation ;
-    sh:message "lexinfo:dating must be lexinfo:old." .
+    sh:message "lexinfo:dating skal være lexinfo:old."@da ,
+               "lexinfo:dating must be lexinfo:old."@en .
 
 ## The 261 registers are lexinfo:slangRegister (182) or
 ## lexinfo:inHouseRegister (79).
@@ -659,4 +726,5 @@ dns:EditorialSenseShape-register a sh:PropertyShape ;
     sh:maxCount 1 ;
     sh:in ( lexinfo:slangRegister lexinfo:inHouseRegister ) ;
     sh:severity sh:Violation ;
-    sh:message "lexinfo:register must be lexinfo:slangRegister or lexinfo:inHouseRegister." .
+    sh:message "lexinfo:register skal være lexinfo:slangRegister eller lexinfo:inHouseRegister."@da ,
+               "lexinfo:register must be lexinfo:slangRegister or lexinfo:inHouseRegister."@en .

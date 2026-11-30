@@ -257,12 +257,6 @@ pre {
     border-radius: var(--border-radius-s);
 }
 
-pre.message {
-    color: black;
-    background: transparent;
-    padding: 0;
-}
-
 ol {
     margin: 0;
 }

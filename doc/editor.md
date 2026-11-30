@@ -94,7 +94,8 @@ dns:EditorialWordShape-partOfSpeech a sh:PropertyShape ;
     sh:maxCount 1 ;
     sh:in ( wn:noun wn:verb wn:adjective ) ;
     sh:severity sh:Violation ;
-    sh:message "wn:partOfSpeech must be one of wn:noun, wn:verb, or wn:adjective." .
+    sh:message "wn:partOfSpeech skal være wn:noun, wn:verb eller wn:adjective."@da ,
+               "wn:partOfSpeech must be one of wn:noun, wn:verb, or wn:adjective."@en .
 ```
 
 In [db.shapes](/src/main/dk/cst/dannet/db/shapes.clj),

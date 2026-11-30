@@ -44,9 +44,10 @@
    [:span.visually-hidden label]])
 
 (defn padlock
-  "A padlock icon that says `why` a row or a value can't be edited."
+  "A padlock icon that says `why` a row or a value can't be edited (see
+  rdf/marker)."
   [why]
-  [:span.padlock {:role "img" :aria-label why :title why}])
+  (rdf/marker nil why "padlock"))
 
 (defn locked-value
   "The list item of the value `v` that can't be edited, in a table with
@@ -121,13 +122,12 @@
   reason why it can't be removed as its tooltip (see required-message), for
   a reader with `languages`."
   [languages must]
-  (let [reason (required-message languages must)]
-    [:span.edit-value__required {:key        "required"
-                                 :role       "img"
-                                 :aria-label reason
-                                 :title      reason}
-     ;; a drawing, since the digit of a font isn't in the middle of its box
-     [:span.edit-value__icon.edit-value__icon--one]]))
+  (-> (rdf/marker
+        ;; a drawing, since the digit of a font isn't in the middle of its box
+        [:span.edit-value__icon.edit-value__icon--one]
+        (required-message languages must)
+        "edit-value__required")
+      (update 1 assoc :key "required")))
 
 (defn field-buttons
   "The buttons of a field in their order, by whether it is `open?` as an

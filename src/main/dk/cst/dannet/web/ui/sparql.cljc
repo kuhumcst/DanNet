@@ -457,4 +457,6 @@
         "No results.")]
 
      anomaly
-     (error/anomaly-fallback anomaly languages))])
+     (error/message :error
+                    (i18n/localize languages (:message anomaly))
+                    (:details anomaly)))])

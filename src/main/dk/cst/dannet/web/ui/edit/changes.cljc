@@ -24,6 +24,7 @@
             [dk.cst.dannet.web.ui.edit.row :as row]
             [dk.cst.dannet.web.ui.edit.session :as session]
             [dk.cst.dannet.web.ui.edit.value :as value]
+            [dk.cst.dannet.web.ui.error :as error]
             [dk.cst.dannet.web.ui.rdf :as rdf]))
 
 (defn- subjects
@@ -137,21 +138,56 @@
                       (answer! check))))
            (.catch #(answer! {:failed? true}))))))
 
+(defn problem-details
+  "The facts of a check `result` as lines of text for a reader with
+  `languages`: the rule that is broken, the property that it is about and
+  the value that breaks it, when the result has them."
+  [languages {:keys [source-shape path value] :as result}]
+  (let [text  #(cond
+                 (keyword? %) (prefix/kw->qname %)
+                 (i18n/lang %) (str (pr-str (str %)) "@" (i18n/lang %))
+                 :else (pr-str %))
+        lines [[(i18n/da-en languages "Regel" "Rule")
+                (some-> source-shape text)]
+               ;; a longer path is a string of SPARQL syntax with full IRIs
+               [(i18n/da-en languages "Egenskab" "Property")
+                (if (keyword? path)
+                  (text path)
+                  (some-> path
+                          (str/replace #"<[^>]+>"
+                                       #(or (some-> (prefix/->resource %)
+                                                    (text))
+                                            %))))]
+               [(i18n/da-en languages "Værdi" "Value")
+                (some-> value text)]]]
+    (str/join "\n" (for [[label s] lines
+                         :when s]
+                     (str label ": " s)))))
+
 (defn problem
-  "The message of the `result` of a check, marked as an error or as a
-  warning for a reader with `languages`. With `n`, it also says that it is
-  about that many resources."
+  "The message of a check `result` in the language of a reader with
+  `languages`, as an error or as a warning (see error/message). It opens to
+  show the facts of the result (see problem-details).
+
+  With `n`, the message stands for the results of that many resources, so
+  it says the number and has no facts of one result."
   [languages {:keys [severity message source-shape] :as result} & [n]]
-  (let [warning? (= severity :sh/Warning)]
-    [:p.check-problem (cond-> {:key (str source-shape message)}
-                        warning? (assoc :class "check-problem--warning"))
-     [:strong (if warning?
-                (i18n/da-en languages "Advarsel: " "Warning: ")
-                (i18n/da-en languages "Fejl: " "Error: "))]
-     ;; the shapes have their messages in English
-     [:span {:lang "en"} message]
-     (when n
-       (str " " (i18n/da-en languages "Ressourcer" "Resources") ": " n))]))
+  (let [warning? (= severity :sh/Warning)
+        text     (i18n/select-label languages message)]
+    (-> (error/message
+          (if warning? :warning :error)
+          [:<>
+           [:strong (if warning?
+                      (i18n/da-en languages "Advarsel: " "Warning: ")
+                      (i18n/da-en languages "Fejl: " "Error: "))]
+           ;; a message without a language tag is in English
+           [:span {:lang (or (i18n/lang text) "en")} (str text)]
+           (when n
+             (str " " (i18n/da-en languages "Ressourcer" "Resources")
+                  ": " n))]
+          (when-not n
+            (not-empty (problem-details languages result))))
+        (update 1 assoc :key (str source-shape text)))))
 
 (defn fetch-references!
   "Ask the server how many triples point to each of the resources `ids`,
@@ -398,9 +434,9 @@
          "The references to it are removed too")
        ": "
        (str/join ", " (for [[p n] (sort-by (juxt (comp - val) key) counts)]
-                        (str n " × " (rdf/link-label opts p))))])
-    (map #(problem languages %)
-         (section-problems (:results check) resource rows))]
+                        (str n " × " (rdf/link-label opts p))))])]
+   (map #(problem languages %)
+        (section-problems (:results check) resource rows))
    (when (seq rows)
      (changed-rows opts resource rows nil))])
 
@@ -451,9 +487,9 @@
      ;; the page while it is empty
      [:p {:role "status"}
       (check-summary languages check)]
+     ;; the server says why in English
      (when error
-       [:p.check-problem
-        [:span {:lang "en"} error] ": " [:code (pr-str change)]])]))
+       (error/message :error [:span {:lang "en"} error] (pr-str change)))]))
 
 (rum/defcs submit-control < (rum/local false ::submitted?)
   "The button that submits the pending changes in `opts`. For now it shows
@@ -481,11 +517,11 @@
   [{:keys [languages] :as opts} results]
   [:section
    [:header
-    [:h2 (i18n/da-en languages "Andre ressourcer" "Other resources")]
-    (for [[_ about] (sort-by (comp - count val)
-                             (group-by (juxt :severity :message) results))]
-      (problem languages (first about)
-               (count (distinct (map :focus-node about)))))]])
+    [:h2 (i18n/da-en languages "Andre ressourcer" "Other resources")]]
+   (for [[_ about] (sort-by (comp - count val)
+                            (group-by (juxt :severity :message) results))]
+     (problem languages (first about)
+              (count (distinct (map :focus-node about)))))])
 
 (rum/defc changes-list < look-up-references
   "The pending changes in `opts`, by the resource that each is made to, or

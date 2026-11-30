@@ -93,6 +93,8 @@
               #"<button[^>]*aria-describedby=\"wizard-warning\"[^>]*>Udfør"
               one)
             "the warning is read out with the button that confirms")
+        (is (re-find #"<p[^>]* id=\"wizard-warning\"" one)
+            "the warning has the id that the button names")
         (is (str/includes? one "<p class=\"wizard__about\"><b>word-1</b></p>")
             "what the wizard is about is drawn by the function of the flow")
         (is (re-find #"<details[^>]*><summary>Vis alt</summary>" one)

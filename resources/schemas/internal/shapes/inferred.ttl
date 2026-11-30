@@ -30,4 +30,5 @@ dns:SenseSynsetShape-isLexicalizedSenseOf a sh:PropertyShape ;
     sh:maxCount 1 ;
     sh:class ontolex:LexicalConcept ;
     sh:severity sh:Violation ;
-    sh:message "A sense must lexicalize exactly one synset." .
+    sh:message "En betydning skal høre til præcis ét synset."@da ,
+               "A sense must lexicalize exactly one synset."@en .

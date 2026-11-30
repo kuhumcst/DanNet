@@ -164,11 +164,11 @@
            locked? (update :class conj "locked"))
      [:td.attr-prefix
       (when inferred?
-        [:span.marker {:title (:inference comments)} "∴"])
+        (rdf/marker "∴" (:inference comments)))
       (when inherited?
-        [:span.marker {:title (:inheritance comments)} "†"])
+        (rdf/marker "†" (:inheritance comments)))
       (when supplemented?
-        [:span.marker {:title (:supplemented comments)} "↪"])
+        (rdf/marker "↪" (:supplemented comments)))
       (rdf/prefix-badge prefix)]
      [:td.attr-name
       (rdf/entity-link k opts+attr-key)

@@ -316,7 +316,7 @@
   (when (some? v)
     (error/try-render-with [e v opts]
       (transform-val* v opts)
-      [:span.render-error {:title (ex-message e)} (str v)])))
+      (error/marked (str v) (ex-message e)))))
 
 (defn link-label
   "The label of `k` in `opts` as `entity-link` shows it, falling back to the
@@ -422,6 +422,19 @@
       [:span {:lang (i18n/lang selected)}
        (transform-val selected opts)])))
 
+(defn marker
+  "The `symbol` that stands for the `reason`, e.g. ∴ in a row of inferred
+  data. The reason is its tooltip, and the name that a screen reader says.
+
+  A marker that is drawn as an icon has no symbol but a `class`, e.g. the
+  padlock of a row that can't be edited."
+  [symbol reason & [class]]
+  [:span.marker {:class      class
+                 :role       "img"
+                 :aria-label reason
+                 :title      reason}
+   symbol])
+
 (defn- blank-node-container
   [languages attr-key v & vs]
   (let [base-title (i18n/da-en languages "Blank knude" "Blank node")
@@ -429,7 +442,7 @@
                      (str base-title " (" (prefix/kw->qname attr-key) ")")
                      base-title)]
     (into [:div.blank-node
-           [:span.marker {:title title} "⦿"]
+           (marker "⦿" title)
            v]
           vs)))
 

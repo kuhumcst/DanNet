@@ -1,5 +1,6 @@
 (ns dk.cst.dannet.web.ui.error
-  "Error boundary mixin and macros for catching render errors.
+  "The message and the mark that an error or a warning is shown with, and
+  the error boundary mixin and macros that catch render errors.
 
   Each tool has its own place:
     - 'try-render' puts an error boundary (CLJS) and a try/catch around a
@@ -11,8 +12,6 @@
 
   All caught errors are logged via Telemere."
   (:require [rum.core :as rum]
-            [cognitect.anomalies :as-alias anom]
-            [dk.cst.dannet.web.i18n :as i18n]
             [taoensso.telemere :as t]
             #?(:clj [clojure.stacktrace])
             #?(:cljs [daiquiri.interpreter :as interpreter])
@@ -41,49 +40,53 @@
                                 ::errored-child (first (:rum/args state))))}
      :clj  {}))
 
-(defn default-fallback
-  "Default error fallback for error `e` or an explicit `message` + `details`."
-  ([e]
-   [:details.render-error
-    [:summary "⚠️ " (ex-message e)]
-    [:pre.message #?(:cljs (.-stack e)
-                     :clj  (with-out-str
-                             (clojure.stacktrace/print-cause-trace e)))]])
-  ([message details]
-   [:details.render-error
-    [:summary "⚠️ " message]
-    [:pre.message details]]))
+(defn message
+  "A message with the `severity` :error or :warning and a `text` in the
+  reader's language. With `details`, e.g. a stack trace, it is a box that
+  opens to show them.
 
-;; TODO: compose this with default-fallback?
-(rum/defc anomaly-fallback
-  "Render a user-friendly, bilingual error from an anomaly map.
+  The site and the editor use it wherever something fails or breaks a rule,
+  e.g. for a part of a page that fails to render, a failed query and a
+  result of the check."
+  [severity text & [details]]
+  (let [attrs {:class (when (= severity :warning) "message--warning")}]
+    (if details
+      [:details.message attrs
+       [:summary "⚠️ " text]
+       [:pre.message__details details]]
+      [:p.message attrs "⚠️ " text])))
 
-  Uses an expandable details element similar to default-fallback.
-  The anomaly map should contain ::anom/category, :message {:da ... :en ...},
-  :retry?, and optionally :details."
-  [{::anom/keys [category] :keys [message retry? details]} languages]
-  (let [msg (i18n/localize languages message)]
-    [:details.render-error
-     [:summary "⚠️ " msg]
-     ;; TODO: is this needed?
-     (when retry?
-       [:p
-        (i18n/da-en languages
-          "Du kan evt. prøve at genindlæse siden."
-          "You may also try reloading the page.")])
-     (when details
-       [:pre.message details])]))
+(defn marked
+  "The `text` with a wavy line under it, as a misspelt word has, and the
+  `reason` why it is marked. The reason is a tooltip, and a screen reader
+  says it after the text.
+
+  It marks a single text that something is wrong with, e.g. a value that
+  fails to render or a typed text that isn't a value."
+  [text reason]
+  [:span.marked {:title reason}
+   text
+   [:span.visually-hidden ": " reason]])
+
+(defn- error-message
+  "The message of the error `e`, with its stack trace as the details."
+  [e]
+  (message :error
+           (ex-message e)
+           #?(:cljs (.-stack e)
+              :clj  (with-out-str
+                      (clojure.stacktrace/print-cause-trace e)))))
 
 (rum/defcs error-boundary < error-boundary-mixin
   "Wrap `child` in a React error boundary, showing `fallback` on error.
 
   On error the `fallback` shows, then clears automatically once `child` changes
   (e.g. on navigation); see 'error-boundary-mixin' for why. Default fallback is
-  an expandable details element. Prefer 'try-render'. Only active on CLJS."
+  the message of the error. Prefer 'try-render'. Only active on CLJS."
   [state child fallback]
   (if (and (::error state)
            (identical? child (::errored-child state)))
-    (or fallback (default-fallback (::error state)))
+    (or fallback (error-message (::error state)))
     child))
 
 ;; TODO: find a way to preserve backend errors in the frontend after SSR,
@@ -91,13 +94,13 @@
 (defn fallback-content
   "Generate fallback hiccup for `e` using `fallback` or a default.
   
-  Logs the error via Telemere. Default fallback is an expandable details
-  element with error message and stack trace."
+  Logs the error via Telemere. Default fallback is the message of the error,
+  which opens to show its stack trace."
   [e fallback]
   (t/log! {:level :error
            :error e}
           "Render error caught")
-  (or fallback (default-fallback e)))
+  (or fallback (error-message e)))
 
 #?(:cljs
    (defn static-markup
@@ -145,7 +148,7 @@
   Example:
     (try-render-with [e v opts]
       (transform-val* v opts)
-      [:span.render-error {:title (ex-message e)} (str v)])"
+      (marked (str v) (ex-message e)))"
   [bindings child fallback]
   (let [cljs?       (:ns &env)
         [error-sym & context-syms] bindings
