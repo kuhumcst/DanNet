@@ -187,11 +187,16 @@
        " – hvis problemet fortsætter."
        " – if the problem persists.")]]])
 
+(defn not-found-title
+  "The title of the not-found page, for a reader with `languages`."
+  [languages]
+  (i18n/da-en languages "Siden blev ikke fundet" "Page not found"))
+
 (rum/defc not-found
   "User-friendly 404 page shown when a page type is unknown or missing."
   [{:keys [languages] :as opts}]
   [:article.document {:lang (i18n/da-en languages "da" "en")}
-   [:h1 (i18n/da-en languages "Siden blev ikke fundet" "Page not found")]
+   [:h1 (not-found-title languages)]
    [:p (i18n/da-en languages
          "Den side, du leder efter, findes ikke eller er blevet flyttet."
          "The page you're looking for doesn't exist or has been moved.")]

@@ -131,12 +131,18 @@
                                       (removal parts answers)
                                       (references parts answers)))))
 
+(defn title
+  "The title of the removal dialog and the label of its button, for a reader
+  with `languages`."
+  [languages]
+  (i18n/da-en languages "Fjern ressourcen" "Remove the resource"))
+
 (defn flow
   "The flow of the wizard that removes the resource `id` with `parts`, for
   a reader with `languages`: its texts, the answers that it starts with and
   its steps (see dk.cst.dannet.web.ui.edit.dialog/wizard)."
   [languages id parts]
-  {:title    (i18n/da-en languages "Fjern ressourcen" "Remove the resource")
+  {:title    (title languages)
    :about    id
    :answers  (answers parts)
    :steps-fn #(steps languages id parts %)

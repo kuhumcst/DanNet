@@ -39,13 +39,19 @@
 
 (defn fetch-data
   "A promise of what the server has under the key `k` of its :data at `url`
-  with `query-params`, or of nil when it has none."
+  with `query-params`, or of nil when it has none. The promise is rejected
+  when the server responds with an error."
   [url k & [query-params]]
   #?(:cljs (.then (app/fetch! url {:query-params query-params})
-                  (fn [response]
+                  (fn [{:keys [status body] :as response}]
                     (app/clear-current-fetch url)
-                    (when (= 200 (:status response))
-                      (get-in response [:body :data k]))))))
+                    (cond
+                      (= 200 status) (get-in body [:data k])
+                      ;; an aborted request resolves to nil, and a 404 only
+                      ;; means that nothing was found
+                      (contains? #{nil 404} status) nil
+                      :else (throw (ex-info "The request failed"
+                                            {:url url :status status})))))))
 
 (def text
   "A text, in the language of its field when the field has one."

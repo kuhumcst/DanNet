@@ -169,7 +169,10 @@
       (app/navigate-to redirect {:replace? replace?})
       (js/window.location.replace redirect))
     (do
-      (set! js/document.title title)
+      ;; The server sends no title for a page that doesn't exist, so the tab
+      ;; gets the title of the not-found page.
+      (set! js/document.title
+            (or title (page/not-found-title (:languages @app/session))))
       (reset! current-page (assoc page :path path))
 
       ;; Ensure that the search overlay closes when clicking 'back'.

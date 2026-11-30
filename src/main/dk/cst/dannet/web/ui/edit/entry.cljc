@@ -133,23 +133,27 @@
 
 (defn fetch-removal
   "A promise of what the server has for removing the entry `id` of the data
-  (see db.change/removal-parts), or of nil when the data has no such entry
-  or the request fails."
+  (see db.change/removal-parts), or of nil when the data has no such entry.
+  The promise is rejected when the request fails."
   [id]
   #?(:cljs
      ;; each entry has a URL of its own, so one request doesn't end another
      (let [url (str prefix/removal-path "?id="
                     (js/encodeURIComponent (prefix/kw->qname id)))]
        (-> (app/fetch! url)
-           (.then (fn [response]
+           (.then (fn [{:keys [status body] :as response}]
                     (app/clear-current-fetch url)
-                    (let [parts (get-in response [:body :data])]
-                      (when (and (= 200 (:status response))
-                                 (seq (:triples parts)))
-                        parts))))
-           (.catch (fn [_]
+                    (cond
+                      (= 200 status) (when (seq (:triples (:data body)))
+                                       (:data body))
+                      ;; an aborted request resolves to nil, and a 404 only
+                      ;; means that there is no such entry
+                      (contains? #{nil 404} status) nil
+                      :else (throw (ex-info "The request failed"
+                                            {:url url :status status})))))
+           (.catch (fn [error]
                      (app/clear-current-fetch url)
-                     nil))))))
+                     (throw error)))))))
 
 (defn entity-labels
   "The label of each resource in `entities`, a map of a resource to its
@@ -173,38 +177,53 @@
 (def fetch-parts
   "A mixin that asks the server for the parts of a removal when its wizard
   is drawn, and keeps them as ::parts. The wizard closes when the data has
-  no such entry."
+  no such entry. A failed request sets ::failed? to true."
   {:did-mount (fn [state]
                 #?(:cljs
                    (let [[_ id {:keys [on-close]}] (:rum/args state)]
                      (.then (fetch-removal id)
                             #(if %
                                (reset! (::parts state) %)
-                               (on-close)))))
+                               (on-close))
+                            #(reset! (::failed? state) true))))
                 state)})
 
 (rum/defcs removal-wizard < (rum/local nil ::parts)
+                            (rum/local false ::failed?)
                             fetch-parts
   "The wizard that removes the entry `id` of the data, on a page with
   `opts`. It is drawn once the server has given the parts of the removal.
   Then it says what goes with the entry and asks about the rest (see
-  ui.edit.removal).
+  ui.edit.removal). If the request for the parts fails, it shows an error
+  message instead.
 
   It calls `on-done` right before the removal is made, e.g. to say where
   the focus goes, and `on-close` when it closes without one."
   [state {:keys [languages] :as opts} id {:keys [on-done on-close]}]
-  (when-let [parts @(::parts state)]
-    (let [labelled (update opts :k->label
-                           #(merge (entity-labels opts (:entities parts)) %))]
-      (dialog/wizard
+  (let [parts @(::parts state)]
+    (cond
+      @(::failed? state)
+      (dialog/dialog
         languages
-        (assoc (removal/flow languages id parts)
-          ;; a link would leave the page, and the wizard with it
-          :resource-fn #(rdf/resource-name % labelled))
-        {:on-done  (fn [answers]
-                     (on-done)
-                     (remove-entry! opts parts answers))
-         :on-close on-close}))))
+        {:title    (removal/title languages)
+         :on-close on-close}
+        [:p (i18n/da-en languages
+              "Ressourcen kunne ikke hentes. Prøv igen."
+              "The resource couldn't be fetched. Try again.")])
+
+      parts
+      (let [labelled (update opts :k->label
+                             #(merge (entity-labels opts (:entities parts))
+                                     %))]
+        (dialog/wizard
+          languages
+          (assoc (removal/flow languages id parts)
+            ;; a link would leave the page, and the wizard with it
+            :resource-fn #(rdf/resource-name % labelled))
+          {:on-done  (fn [answers]
+                       (on-done)
+                       (remove-entry! opts parts answers))
+           :on-close on-close})))))
 
 (rum/defcs remove-entry-button < (rum/local nil ::opener)
   "The button that removes the entry `id` of the data as a whole, on its own
@@ -217,7 +236,7 @@
     [:<>
      (entry-button
        opts id
-       (i18n/da-en languages "Fjern ressourcen" "Remove the resource")
+       (removal/title languages)
        #(reset! opener (.-currentTarget %)))
      (when-let [button @opener]
        (removal-wizard
