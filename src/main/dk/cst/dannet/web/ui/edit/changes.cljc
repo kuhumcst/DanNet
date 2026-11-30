@@ -5,7 +5,8 @@
   A value is shown as its field shows it, in the tint of its change, with a
   button that undoes the change or takes an added value away. A new entry
   and an entry that is removed as a whole are each one change, with one
-  button for the whole entry.
+  button for the whole entry. A blank node that the changes add or remove
+  has one button in the same way.
 
   A check asks the server what the shapes say about the changes, and each
   result is shown with the resource or the row that it is about. Nothing takes
@@ -316,8 +317,8 @@
 
   The rows of a blank node that the changes add or remove are a nested
   table in the field of the node, with its status as `node-status`. The
-  values of a removed node have no buttons of their own, since the node is
-  put back as a whole."
+  values of such a node have no buttons of their own, since the node is
+  taken away or put back as a whole."
   [{:keys [languages check] :as opts} resource rows node-status]
   [:table.attr-val (when node-status {:class "attr-val--nested"})
    [:colgroup
@@ -341,7 +342,7 @@
              (contains? field :rows)
              (rum/with-key (pending-node opts resource property field) k)
 
-             (= node-status :retracted)
+             node-status
              [:li (assoc (rdf/lone-value-attrs value) :key k)
               (rdf/value opts value)]
 
