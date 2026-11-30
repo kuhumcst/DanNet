@@ -565,11 +565,39 @@ span.set__right-bracket {
     margin-left: 0.5ch;
 }
 
-/* A marker (see ui.rdf/marker) is a symbol that stands for a reason, which
-   is its tooltip: a character such as ∴, or an icon such as the padlock of
-   edit mode. */
+/* A marker (see ui.rdf/marker) is a symbol that stands for a reason: a
+   character such as ∴, or an icon such as the padlock of edit mode. */
 span.marker {
+    position: relative;
     cursor: help;
+}
+
+/* The reason shows below the marker while the pointer or the focus is on
+   it, so that a keyboard and a tap reach it too. Its text is the name of
+   the marker, and it is set like plain text whatever the marker is in. */
+.marker:is(:hover, :focus)::after {
+    content: attr(aria-label);
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: var(--z-help);
+    width: max-content;
+    max-width: 30ch;
+    margin-top: var(--spacing-xs);
+    padding: var(--spacing-xs) var(--spacing-s);
+    font-size: var(--font-size-s);
+    font-style: normal;
+    font-variant: normal;
+    font-weight: normal;
+    line-height: 1.4;
+    letter-spacing: normal;
+    text-align: left;
+    text-shadow: none;
+    text-transform: none;
+    white-space: normal;
+    color: white;
+    background: var(--color-dark);
+    border-radius: var(--border-radius-s);
 }
 
 /* The marker of a row or of a blank node is a muted character before what

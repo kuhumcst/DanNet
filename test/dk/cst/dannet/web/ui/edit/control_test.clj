@@ -24,8 +24,7 @@
 (deftest required-marks
   (let [[_ attrs] (control/required-mark ["en"] {:min 1 :max 1})]
     (is (= "The row needs exactly one value, so it can be edited but not removed"
-           (:title attrs)
            (:aria-label attrs))
-        "the tooltip of the mark says why the value stays"))
+        "the name of the mark says why the value stays"))
   (is (= "The row needs at least one value, so the last one can't be removed"
          (control/required-message ["en"] {:min 1}))))

@@ -375,8 +375,24 @@ textarea.edit-value__input {
     display: inline-block;
     width: 0.8em;
     height: 0.8em;
+}
+
+/* The icon is drawn in front of the padlock and not on it, since a mask on
+   the padlock itself would cut off the reason that shows below it. */
+.padlock::before {
+    content: "";
+    display: block;
+    width: 100%;
+    height: 100%;
     background-color: var(--color-muted);
     mask: url('/images/lock.svg') center / contain no-repeat;
+}
+
+/* The mark of a value that must stay is at the right end of its field, so
+   its reason opens to the left. */
+.edit-value__required:is(:hover, :focus)::after {
+    left: auto;
+    right: 0;
 }
 
 td.attr-name > .padlock {

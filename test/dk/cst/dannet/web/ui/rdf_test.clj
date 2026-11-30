@@ -5,11 +5,11 @@
             [dk.cst.dannet.web.ui.rdf :as rdf]))
 
 (deftest marker
-  (is (= (str "<span role=\"img\" aria-label=\"udledt\" title=\"udledt\""
+  (is (= (str "<span role=\"img\" aria-label=\"udledt\" tabindex=\"0\""
               " class=\"marker\">∴</span>")
          (rum/render-static-markup (rdf/marker "∴" "udledt")))
-      "the reason is the tooltip of the symbol, and its name")
-  (is (= (str "<span role=\"img\" aria-label=\"låst\" title=\"låst\""
+      "the reason is the name of the symbol, which can take the focus")
+  (is (= (str "<span role=\"img\" aria-label=\"låst\" tabindex=\"0\""
               " class=\"marker padlock\"></span>")
          (rum/render-static-markup (rdf/marker nil "låst" "padlock")))
       "a marker that is an icon has a class and no symbol"))
