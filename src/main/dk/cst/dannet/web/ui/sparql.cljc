@@ -27,6 +27,10 @@
 ;; `normalize-query!` which operate outside the Rum component lifecycle.
 #?(:cljs (defonce ^:private *editor-view (atom nil)))
 
+;; The anomaly that the server found in the query of the editor, or nil. It
+;; is set outside the Rum component lifecycle too, when a query is validated.
+(defonce *invalid (atom nil))
+
 (defn- sparql-href
   "A link to the SPARQL page for the query in `input` and its options, plus
   the extra query `params` as [k v] pairs, e.g. the limit and offset."
@@ -43,12 +47,20 @@
        (str/join "&")
        (str prefix/sparql-path "?")))
 
-(defn- validity-message
-  "Build a custom validity message from an anomaly map for the CodeMirror editor."
-  [{:keys [message details]}]
-  (let [msg (or (:en message) "Invalid query")]
-    (cond-> msg
-      details (str "\n\n" (str/trim details)))))
+(defn- anomaly-message
+  "The message of the `anomaly` of a query in the language of a reader with
+  `languages`, which opens to show its details, e.g. what the parser said."
+  [languages {:keys [message details] :as anomaly}]
+  (error/message :error
+                 (i18n/localize languages message)
+                 (some-> details (str/trim))))
+
+(defn- mark-query!
+  "Mark the query in the editor `view` as invalid, with the `anomaly` that
+  the server found in it, or as valid when there is none."
+  [view anomaly]
+  #?(:cljs (cm/set-invalid! view (some? anomaly)))
+  (reset! *invalid anomaly))
 
 (defn- set-page-size-disabled!
   "Toggle the page-size `<select>` `disabled` state inside `form`."
@@ -75,12 +87,15 @@
                         (app/clear-current-fetch prefix/sparql-path)
                         (if-let [nq (:normalized-query data)]
                           (do
-                            (cm/clear-editor-error! view)
+                            (mark-query! view nil)
                             (form/set-submit-disabled! form false)
                             nq)
                           (do
-                            (cm/show-editor-error!
-                              view (validity-message (:anomaly data)))
+                            (mark-query!
+                              view
+                              (or (:anomaly data)
+                                  {:message {:da "Forespørgslen er ugyldig."
+                                             :en "The query is invalid."}}))
                             (form/set-submit-disabled! form true)
                             nil)))))
              (.catch (fn [_]
@@ -139,7 +154,7 @@
                         ;; has the current query for submission.
                         (set! (.-value hidden) doc)
                         (when-let [v @*editor-view]
-                          (cm/clear-editor-error! v)
+                          (mark-query! v nil)
                           (when-let [form (.closest (.-dom v) "form")]
                             (form/set-submit-disabled! form false)
                             ;; An explicit LIMIT overrides the page-size
@@ -160,7 +175,8 @@
      (do
        (when-let [view (::view state)]
          (cm/destroy-editor! view)
-         (reset! *editor-view nil))
+         (reset! *editor-view nil)
+         (reset! *invalid nil))
        (dissoc state ::view))
      :clj state))
 
@@ -271,6 +287,16 @@
                :value           "true"
                :default-checked enrichment?}]]]))
 
+(rum/defc invalid-query < rum/reactive
+  "What is wrong with the query in the editor, for a reader with
+  `languages`: the message of the anomaly that the server last found in it
+  (see anomaly-message), or nothing. It is a live region, so a screen reader
+  says the message when it comes."
+  [languages]
+  [:div {:aria-live "polite"}
+   (some->> (rum/react *invalid)
+            (anomaly-message languages))])
+
 (rum/defcs editor < codemirror-mixin
   "SPARQL query editor with page size selector."
   [state {:keys [languages input normalized-query] :as opts}]
@@ -306,6 +332,7 @@
                      "Format and validate the query")
          :on-click normalize-query!}
         (i18n/da-en languages "Formatér" "Format")]]]
+     (invalid-query languages)
      [:input {:type "hidden" :name "offset" :value "0"}]
      ;; TODO: progress meter also displays on normal fetches, e.g. entity, fix!
      #_[:div.sparql-progress]
@@ -457,6 +484,4 @@
         "No results.")]
 
      anomaly
-     (error/message :error
-                    (i18n/localize languages (:message anomaly))
-                    (:details anomaly)))])
+     (anomaly-message languages anomaly))])

@@ -81,18 +81,6 @@ label.timeout-select input[type=number],
     box-shadow: 0 0 0 1px var(--color-dannet);
 }
 
-.cm-validation-error {
-    color: white;
-    background: black;
-    box-shadow: inset 0 0 4px rgba(255,255,255,0.33);
-    padding: var(--spacing-m);
-    font-family: var(--font-family-mono);
-    font-weight: normal;
-    text-shadow: none;
-    font-size: var(--font-size-s);
-    white-space: pre-wrap;
-}
-
 .sparql-editor__input .cm-wrapper .cm-scroller {
     font-family: var(--font-family-mono);
     font-size: var(--font-size-s);

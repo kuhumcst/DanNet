@@ -85,25 +85,9 @@
   (when view
     (.focus view)))
 
-(defn clear-editor-error!
-  "Remove error styling and validation tooltip from `view`."
-  [view]
+(defn set-invalid!
+  "Give the editor `view` the styling of an invalid query, or take it away,
+  by whether the query is `invalid?`."
+  [view invalid?]
   (when view
-    (let [el (.-dom view)]
-      (.remove (.-classList el) "cm-invalid")
-      (some-> (.querySelector el ".cm-validation-error")
-              (.remove)))))
-
-(defn show-editor-error!
-  "Add error styling and a validation tooltip to `view`,
-  replacing any existing tooltip."
-  [view msg]
-  (when view
-    (let [el  (.-dom view)
-          tip (js/document.createElement "div")]
-      (.add (.-classList el) "cm-invalid")
-      (some-> (.querySelector el ".cm-validation-error")
-              (.remove))
-      (.add (.-classList tip) "cm-validation-error")
-      (set! (.-textContent tip) msg)
-      (.appendChild el tip))))
+    (.toggle (.-classList (.-dom view)) "cm-invalid" (boolean invalid?))))
