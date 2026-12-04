@@ -1,0 +1,387 @@
+# Phase 3 of the DanNet editor: change files and pull requests
+
+A proposal of 4 December 2026 for
+[issue #194](https://github.com/kuhumcst/DanNet/issues/194). Nothing in it is
+built or decided, and the plan on the issue is unchanged.
+
+## In short
+
+Phase 3 can be built without accounts or stored proposals in DanNet itself. An
+edit leaves the browser as a change file, reaches the dataset as a pull request
+on GitHub, and reaches a release when the pull request is merged.
+
+The DanNet editor (issue #194) lets you change DanNet's data in the browser.
+Today the changes stay in the browser and are lost when the page is loaded
+again. Phase 3 is the way from such a change to a release: who can submit a
+change, where it is kept, who accepts it, and how accepted changes become a
+release.
+
+A first report from 1 December 2026,
+["From an edit to a release: options for phase 3"](editor-phase-3-options.md),
+went through 15 ways to do this. It recommended sign-in with GitHub and pull
+requests opened by a bot for the time when others are invited to edit. This
+document describes another direction, which came out of the discussion of that
+report. It covers what the direction is, what to build and in what order, what
+speaks for and against it, and what isn't settled.
+
+## The direction
+
+Each contributor edits their own copy of DanNet in the browser and sends the
+result to a dataset repository on GitHub as a pull request. DanNet's server
+stores nothing about the edits, so it needs no login, no roles and no store of
+proposals.
+
+These words have a fixed sense here:
+
+- A **change file** is a file of changes in EDN, in the format that the release
+  build reads today.
+- The **pending changes** are the changes that someone has made in the editor
+  and not yet sent anywhere.
+- The **snapshot** is the last release with every merged change file applied,
+  in order.
+- A **curator** is someone who can merge a pull request in the dataset
+  repository.
+
+The first report uses other words: an editor there is a contributor here, a
+draft is the pending changes, and an accepted change is a merged one.
+
+The direction has these parts:
+
+1. **The editor is local.** The pending changes are kept in the browser's
+   storage. They can be saved as a change file, and a change file can be loaded
+   into the editor again.
+2. **A pull request is a proposal.** The change file goes to the dataset
+   repository with a text that says what was changed, why, and by whom. At
+   first the contributor uploads the file on GitHub by hand.
+3. **A curator accepts it by merging.** CI checks the file of each pull request
+   against the snapshot, and a curator merges it when the check is green.
+4. **The data is built in the dataset repository.** It holds the change files,
+   and its CI builds the snapshot from them. A release is a snapshot that gets
+   a version.
+5. **The editor works from the snapshot.** The browser fetches the merged
+   change files, applies them to the data of each page it shows, and sends them
+   along with every check. A change is then made from the same values that its
+   pull request is checked against.
+6. **Sharing unfinished work comes last.** Nothing else depends on it, and a
+   file that two people pass between them covers the simple case.
+
+```mermaid
+flowchart LR
+  subgraph server["DanNet server: stores nothing about edits"]
+    check["Check of the rules<br>on the snapshot"]
+    pages["Pages and search<br>from the last release"]
+  end
+  subgraph browser["Browser: one for each contributor"]
+    file["Change file<br>saved to disk as EDN"]
+    pending["Pending changes<br>kept in browser storage"]
+    editor["Editor<br>applies merged changes"]
+  end
+  subgraph repo["Dataset repository on GitHub"]
+    pr["Pull request<br>a change file, and why"]
+    merged["Merged change files<br>accepted, in order"]
+    snapshot["Snapshot<br>release + merged changes"]
+    release["Release<br>a versioned snapshot"]
+  end
+  editor -->|edit| pending
+  pending -->|save| file
+  file -->|load| pending
+  pending -->|check| check
+  pages -->|pages| editor
+  file -->|upload| pr
+  pr -->|check, merge| merged
+  merged -->|fetch| editor
+  merged -->|build| snapshot
+  snapshot -->|by hand| release
+  release -->|deploy| pages
+```
+
+The contributor moves a change file from the browser to GitHub by hand, and the
+browser fetches the merged change files back. The server shows the last release
+and runs the check, and stores nothing about edits.
+
+## What to build, in order
+
+Each step is useful alone, and no outside contributor is needed before step 4.
+The change file format, the check and the release build that reads change files
+exist already, and they carry most of the work.
+
+### Step 1: work that isn't lost
+
+One person can then make real changes for the next release with the editor.
+
+- **Keep the pending changes in the browser's storage.** Today they are in
+  memory, and loading the page again loses them. A change file is small text,
+  so `localStorage` is enough.
+- **Save the pending changes as a file.** The editor already writes them as the
+  text of a change file (`change/submission`). It shows that text and sends it
+  to the check, so a download button is all that is missing.
+- **Load a change file into the editor.** This is the largest piece of the
+  step. In a file, a change finds a blank node by a pattern. The editor instead
+  remembers where the node is on a page, and no code turns the first into the
+  second.
+- **Show how many changes aren't saved.** A count in edit mode is more reliable
+  than a warning on leaving the page, which browsers don't always show.
+- **Let the build read every file in the change directory,** sorted by name.
+  Today `release-changes` names two files.
+- **Make permanent IDs for new entries in the browser.** A new entry now gets a
+  temporary ID such as `dn:new-synset-1`, and the build refuses it. Two
+  contributors would also both make that same ID.
+
+### Step 2: the dataset repository
+
+Change files, snapshots and releases then live apart from the code.
+
+- **Make a repository for the data.** It holds the change files and a README
+  with the licence of the data. The datasets stay release assets, as today.
+- **Pin the code.** The repository names the commit of DanNet's code that it
+  builds with, so a change in the code can't change the data unnoticed.
+- **Check every pull request in CI,** with the same check as the editor uses,
+  on the snapshot. CI also refuses a pull request that touches anything but one
+  new file in the change directory.
+- **Publish the merged change files as one file** at a fixed address when a
+  pull request is merged. The editor and CI both read it. It has to be a file
+  in a repository, since GitHub doesn't let a browser on another site fetch a
+  release asset (see "What was measured").
+- **Build the snapshot** and publish it where the code project can fetch it.
+  The build already downloads missing datasets from a GitHub release
+  (`fetch-bootstrap-datasets!`), so this is a small change.
+- **Write the pull request template:** what was changed, why, and who made the
+  changes.
+
+### Step 3: the editor works from the snapshot
+
+A change is then made and checked against the same data as its pull request.
+
+- **Fetch the merged change files** when edit mode starts.
+- **Apply them to the data of each page in the browser,** before the pending
+  changes. A page's data already holds what a change needs: the values of the
+  entity, and each of its blank nodes with its own values.
+- **Send them with each check,** as changes that the server applies first and
+  doesn't validate. The server then needs no copy of them and never contacts
+  GitHub.
+- **Write the base into a saved file:** the release, and the last merged change
+  file that the changes were made on. A file that is loaded later can then be
+  compared with the current snapshot.
+- **Say what the editor is working from,** e.g. the release of 2 October 2026
+  with 14 merged changes.
+
+### Step 4: other contributors
+
+Someone else can then make changes and propose them.
+
+- **Serve the editor's routes in production.** They only exist in development
+  today.
+- **Guard the check.** Anyone can send it a file, and the check of a large
+  removal took 47 seconds. It needs a size limit on the body, a time limit and
+  a rate limit.
+- **Link from the editor to GitHub's page for adding a file** to the dataset
+  repository. For someone without write access, GitHub makes a fork and a pull
+  request from that page.
+- **Say in the editor what becomes public:** the changes, the reason and the
+  contributor's GitHub account.
+
+### Later
+
+- **Review in the editor.** A curator loads the change file of a pull request
+  and sees its changes on the pages. This needs nothing beyond steps 1 and 3.
+- **Changes made by a script.** The script writes a change file, and both go in
+  the pull request.
+- **Submitting without leaving the site.** Either the browser talks to GitHub
+  with the contributor's own token, or a bot on the server opens the pull
+  request. The first puts a token in the browser, and the second brings back a
+  login on the server. Both can wait until the upload by hand is shown to be a
+  barrier.
+- **Shared work.** Two people can pass a file between them, or push to the
+  branch of one pull request. Live sharing needs a server that passes changes
+  between browsers, and probably a login. A CRDT can merge two lists of
+  changes, but it can't choose between two values for one field, so the design
+  question is what a conflict looks like in the editor.
+- **The snapshot on the server.** The server can hold the release with the
+  merged changes applied in memory. This closes the gaps of step 3 at once (see
+  "Possible challenges"), and the browser no longer has to apply the merged
+  changes itself.
+
+### Left out
+
+- **A copy of the pending changes on the server for each browser.** The rate
+  limiter tells browsers apart by IP address and two request headers. Several
+  people can share those, and they change when someone moves to another
+  network. It would also be the first thing the server stores about an edit.
+
+## Pros and cons
+
+The direction trades a login and a store on the server for a file that the
+contributor moves by hand.
+
+### For
+
+- **No accounts in DanNet.** The server needs no login, sessions, roles or
+  secrets. GitHub is the account, the place of review, the history and the
+  mail.
+- **The server stores nothing about edits.** There is nothing to back up, and
+  the stored database stays read-only.
+- **One format from the editor to the release.** The editor, a script, the
+  check, CI and the release build all read or write a change file. What is
+  built for one of them serves the others, e.g. loading a file also gives
+  review in the editor.
+- **A proposal can't harm the data.** A change only reaches a release through a
+  check and a merge.
+- **A stale change is refused.** A change has to match the data exactly once,
+  so two changes to one value can't both go in.
+- **Review is public and keeps its history:** who proposed, who merged and what
+  was said.
+- **The data has its own repository.** A change made by a script goes the same
+  way as one made by hand.
+- **It can be built in small steps.** Step 1 is useful to a single
+  contributor, and each later step adds to it without replacing it.
+
+### Against
+
+- **A contributor needs a GitHub account and has to move a file.** That is a
+  lot to ask of a lexicographer.
+- **It reverses the plan on issue #194.** The plan has login through WAYF, says
+  that invited researchers shouldn't need a GitHub account, and set aside pull
+  requests on GitHub as the way to edit change files.
+- **Proposals and their authors are public,** and the history of a git
+  repository is permanent.
+- **Review happens on GitHub at first.** A curator reads EDN in a diff until
+  the editor can load a pull request.
+- **Unfinished work is in one browser.** Another machine doesn't have it, and
+  clearing the browser's data removes it, unless it was saved as a file.
+- **The editor only shows part of the snapshot.** Search, lookups and removals
+  still use the last release.
+- **Applying a change is written twice:** once for the stored data on the
+  server, and once for a page's data in the browser. Where the two differ, a
+  change looks right in the editor and fails the check.
+- **Anyone can call the check** once the editor is public.
+- **It depends on GitHub for accounts, review and CI.** The data itself is
+  files in git, which any host takes.
+- **Readers of the site still wait for a release** to see an accepted change.
+
+## Open questions
+
+Only the first question comes up in step 1, and only once a release has a new
+entry. The picks are suggestions, and none of them is decided.
+
+| Question | Suggested | Needed before |
+| --- | --- | --- |
+| What does the permanent ID of a new entry look like? | Made in the browser, from the time or at random. It won't look like the existing numbers. | The first release with a new entry |
+| Where is the dataset repository, and who can merge? | In the same GitHub organisation as the code, with one curator at first. | Step 2 |
+| What does CI run to check a pull request? | The site's check route, which then goes to production before the rest of the editor. A build in CI is the alternative, and may not fit a free runner. | Step 2 |
+| What is a snapshot that others can fetch: a database, RDF files, or only the merged change files? | Only the merged file at first. A database is built when someone needs one. | Step 2 |
+| Who names a change file, and what decides the order? | The editor names the download with the UTC time, CI checks the name, and the build reads the files by name. | Step 2 |
+| Does a broken rule block a merge? | A violation does and a warning doesn't, as in the release build today. | Step 2 |
+| Are the change files of a release kept? | Yes, moved to a directory named after the release. | The first release from the dataset repository |
+| How does a snapshot become a release? | By hand, when a curator decides. One command then does the build, the exports and the GitHub release. | The first release from the dataset repository |
+| What happens to open pull requests and saved files at a release? | CI checks the open pull requests again. The editor warns when a loaded file names an older release. | Step 3 |
+| May contributors be asked to have a GitHub account, and may their proposals be public? | Yes for the first group, once it is clear what KU requires. | Step 4 |
+| Which licence covers a contribution? | CC BY-SA 4.0, stated in the README of the dataset repository and in the pull request template. | Step 4 |
+| How does someone without a GitHub account contribute? | They send a saved file to a curator, who opens the pull request. | Someone asks |
+| What does a conflict look like when two people share pending changes? | No pick yet. | Shared work |
+
+## Possible challenges
+
+Two parts will likely take more work than they seem to: loading a file into the
+editor, and keeping the browser and the server in agreement about what a change
+does.
+
+### In the editor
+
+- **Loading a change file.** A change that only names resources can be loaded
+  as it is. A change that finds a blank node by a pattern has to be matched
+  against the page of each resource it names, to learn which node it means.
+  That is the reverse of what submitting does, and no code does it yet.
+- **Two ways of applying a change.** The server matches a pattern against the
+  whole stored graph. The browser would match it against the data of one page,
+  which has blank nodes one level deep. A pattern that reaches further can't be
+  matched there.
+- **The first render of a page.** The server renders each page from the last
+  release, and the browser takes over that HTML. A page with merged or pending
+  changes applied differs from it, so they have to be applied after the first
+  render.
+- **A merged change that doesn't match a page,** e.g. on a page that the
+  browser cached before a release. The editor should say so and not guess.
+- **Fetching from GitHub.** GitHub lets a browser on another site fetch a file
+  from a public repository. DanNet's own content security policy is in the way:
+  in production it only lets the browser connect to DanNet itself. Either the
+  policy names GitHub's address, or the server passes the merged file on.
+
+### What the browser can't cover
+
+The browser can only apply merged changes to the page it shows. These still
+come from the last release:
+
+- **Search, autocompletion and the editor's lookups** of words and synsets. A
+  word that a merged change added isn't found, and a removed one still is.
+- **Removals.** The server lists the triples of a removal and counts what
+  refers to the entry. For an entry that a merged change touched, that list is
+  out of date.
+- **Values on other pages,** e.g. the label of a synset that is made from a
+  changed word, and the other end of a changed relation.
+- **SPARQL, diagrams and downloads.**
+
+These gaps matter most when a contributor builds on a merged change, e.g. a
+relation to a synset that a merged change added. The snapshot on the server
+closes all of them (see "Later").
+
+### On the server and in CI
+
+- **A slow check.** In the first report, checking the removal of the largest
+  synset took 47 seconds. A public route needs a time limit, and CI needs a
+  longer one than the editor.
+- **A growing request.** Each check carries every change merged since the last
+  release. Applying them is fast, but the size limit on the body has to allow
+  for them.
+- **Memory.** Production runs with a heap of 1500 MB. Several checks at once,
+  each with the merged changes applied in memory, haven't been tried.
+- **Two green pull requests that don't agree.** Both pass against the same
+  snapshot, the first is merged, and the second is now stale. CI has to check
+  the open pull requests again when the merged file changes.
+- **Two repositories that need each other.** The dataset repository builds with
+  a pinned commit of the code, and the code project fetches the snapshot. The
+  order of a release across the two has to be written down.
+- **A build in CI.** According to the first report, a free runner on GitHub has
+  16 GB of memory and a 14 GB disk, and one release database was 16.9 GB before
+  compaction. A build may not fit.
+
+### Not tried
+
+- Applying merged changes to a real page in a browser. The test used hand-made
+  data in the form of a page and ran in Clojure.
+- Merged changes that find a blank node, sent ahead of the pending changes in a
+  check.
+- A large removal on top of many merged changes.
+- GitHub's page for adding a file, used by someone without write access.
+- Fetching the merged file from GitHub in a real browser. The headers were only
+  read with curl (see "What was measured").
+
+## What was measured
+
+Applying merged changes is cheap, and validating them again with every check is
+not. That is why step 3 sends them as changes that the server applies and
+doesn't validate.
+
+| What | Time |
+| --- | --- |
+| Applying 1000 changes to the stored data in memory, without validating | 0.4 s |
+| Applying 3000 changes the same way | 0.5 s |
+| Checking one change against the release | 17 ms |
+| Checking one change with 1000 changes already applied | 18 ms |
+| Checking 1001 changes, all validated | 4.0 s |
+| Checking 3000 changes, all validated | 10.0 s |
+| Applying one change to the data of one page, without a database | 0.5 ms |
+
+All but the last are one-off runs in the development server in December 2026,
+read-only. Their changes were generated for the test, and each replaced one
+definition. The last used a real change that finds a blank node, on hand-made
+data in the form of a page. The code of the runs isn't kept in the repository.
+
+The two change files in `resources/changes/` were also merged without a
+database. They hold 12 changes. Ten only name resources and add up to one
+change of 17 removals and 8 additions. Two find a blank node by a pattern and
+have to stay as they are, in order.
+
+GitHub's headers were read once with curl on 4 December 2026, on another
+project's public repository. A raw file in the repository came with
+`access-control-allow-origin: *`, which lets a browser on any site read it. A
+release asset came without that header.
