@@ -101,13 +101,56 @@ and runs the check, and stores nothing about edits.
 
 ## What to build, in order
 
-Each step is useful alone, and no outside contributor is needed before step 4.
-The change file format, the check and the release build that reads change files
-exist already, and they carry most of the work.
+The work is split into pieces. Each can be built and merged alone once the
+pieces it needs are done. The change file format, the check and the release
+build that reads change files exist already, and they carry most of the work.
 
-### Step 1: work that isn't lost
+The pieces fall in the areas below. Pieces from different areas mostly change
+different files, so they can be built side by side.
 
-One person can then make real changes for the next release with the editor.
+- **The build:** `db/bootstrap.clj` and the release code.
+- **The check:** `db/shapes.clj`, `web/edit.clj` and `web/service.clj`.
+- **The browser:** the editor in `web/ui/edit/`, with `change.cljc`,
+  `web/app.cljc` and `web/ui/model.cljc`.
+- **The dataset repository:** a new repository, with no code from this one.
+
+| # | Piece | Area | Needs |
+| --- | --- | --- | --- |
+| 1 | The build reads every file in the change directory | Build | nothing |
+| 2 | Pending changes are kept in the browser and can be saved | Browser | nothing |
+| 3 | A change file can be loaded into the editor | Browser | nothing |
+| 4 | The check takes merged changes as a base | Check | nothing |
+| 5 | The check runs in production | Check | 4 |
+| 6 | The dataset repository | Dataset | 5, and a decision |
+| 7 | The release build takes its changes from the dataset repository | Build | 1 and 6 |
+| 8 | The editor works from the snapshot | Browser | 2, 4 and 6 |
+| 9 | New entries get permanent IDs | Browser and build | a decision |
+| 10 | Other contributors | Browser | 5, 8 and 9 |
+
+Pieces 2 and 3 both touch the changes page, and pieces 3 and 9 both touch
+`change.cljc`, so those three are built one at a time. The decisions that
+pieces 6 and 9 wait for are in "Open questions".
+
+On 7 December 2026 none of this code is on `master`. The editor, the change
+files and the check are on the branch `feature/editor-foundations`, so every
+piece builds on that branch.
+
+What the pieces add up to:
+
+- **Pieces 1 to 3:** one person can make real changes for the next release with
+  the editor. A new entry also needs piece 9.
+- **Pieces 4 to 6:** a change file can be proposed as a pull request, and CI
+  checks it against the snapshot.
+- **Pieces 7 and 8:** the release build and the editor both work from the
+  snapshot.
+- **Pieces 9 and 10:** someone else can make changes and propose them.
+
+### 1. The build reads every file in the change directory
+
+The release build reads the files sorted by name. Today `release-changes` names
+two files. A correction to a release is then a new file.
+
+### 2. Pending changes are kept in the browser and can be saved
 
 - **Keep the pending changes in the browser's storage.** Today they are in
   memory, and loading the page again loses them. A change file is small text,
@@ -115,65 +158,86 @@ One person can then make real changes for the next release with the editor.
 - **Save the pending changes as a file.** The editor already writes them as the
   text of a change file (`change/submission`). It shows that text and sends it
   to the check, so a download button is all that is missing.
-- **Load a change file into the editor.** This is the largest piece of the
-  step. In a file, a change finds a blank node by a pattern. The editor instead
-  remembers where the node is on a page, and no code turns the first into the
-  second.
 - **Show how many changes aren't saved.** A count in edit mode is more reliable
   than a warning on leaving the page, which browsers don't always show.
-- **Let the build read every file in the change directory,** sorted by name.
-  Today `release-changes` names two files.
-- **Make permanent IDs for new entries in the browser.** A new entry now gets a
-  temporary ID such as `dn:new-synset-1`, and the build refuses it. Two
-  contributors would also both make that same ID.
 
-### Step 2: the dataset repository
+### 3. A change file can be loaded into the editor
 
-Change files, snapshots and releases then live apart from the code.
+This is the largest of the first pieces. In a file, a change finds a blank node
+by a pattern. The editor instead remembers where the node is on a page, and no
+code turns the first into the second (see "Possible challenges").
+
+### 4. The check takes merged changes as a base
+
+The check takes two lists of changes: the merged ones, which the server applies
+first and doesn't validate, and the ones to check. The server then needs no
+copy of the merged changes and never contacts GitHub. CI (piece 6) and the
+editor (piece 8) both send the merged file this way.
+
+### 5. The check runs in production
+
+- **Serve the check route in production.** The editor's routes only exist in
+  development today, and the others stay there until piece 10.
+- **Guard it.** Anyone can send it a file, and the check of a large removal
+  took 47 seconds. It needs a size limit on the body, a time limit and a rate
+  limit.
+
+### 6. The dataset repository
+
+Change files then live apart from the code.
 
 - **Make a repository for the data.** It holds the change files and a README
   with the licence of the data. The datasets stay release assets, as today.
-- **Pin the code.** The repository names the commit of DanNet's code that it
-  builds with, so a change in the code can't change the data unnoticed.
 - **Check every pull request in CI,** with the same check as the editor uses,
   on the snapshot. CI also refuses a pull request that touches anything but one
-  new file in the change directory.
+  new file in the change directory. With the pick in "Open questions", CI calls
+  the check route of the site, which is why piece 5 comes first.
 - **Publish the merged change files as one file** at a fixed address when a
   pull request is merged. The editor and CI both read it. It has to be a file
   in a repository, since GitHub doesn't let a browser on another site fetch a
   release asset (see "What was measured").
-- **Build the snapshot** and publish it where the code project can fetch it.
-  The build already downloads missing datasets from a GitHub release
-  (`fetch-bootstrap-datasets!`), so this is a small change.
 - **Write the pull request template:** what was changed, why, and who made the
   changes.
 
-### Step 3: the editor works from the snapshot
+### 7. The release build takes its changes from the dataset repository
+
+- **Fetch the merged file in the release build.** The build already downloads
+  missing datasets from a GitHub release (`fetch-bootstrap-datasets!`), so this
+  is a small change.
+- **Pin the code.** The dataset repository names the commit of DanNet's code
+  that a release is built with, so a change in the code can't change the data
+  unnoticed.
+- **A built snapshot comes later.** The dataset repository can build a database
+  or RDF files from the merged file and publish them when someone needs them
+  (see "Open questions").
+
+### 8. The editor works from the snapshot
 
 A change is then made and checked against the same data as its pull request.
 
-- **Fetch the merged change files** when edit mode starts.
-- **Apply them to the data of each page in the browser,** before the pending
+- **Fetch the merged file** when edit mode starts. In production, the content
+  security policy has to allow it (see "Possible challenges").
+- **Apply the merged changes to the data of each page,** before the pending
   changes. A page's data already holds what a change needs: the values of the
   entity, and each of its blank nodes with its own values.
-- **Send them with each check,** as changes that the server applies first and
-  doesn't validate. The server then needs no copy of them and never contacts
-  GitHub.
+- **Send the merged changes with each check,** as the base of piece 4.
 - **Write the base into a saved file:** the release, and the last merged change
   file that the changes were made on. A file that is loaded later can then be
   compared with the current snapshot.
 - **Say what the editor is working from,** e.g. the release of 2 October 2026
   with 14 merged changes.
 
-### Step 4: other contributors
+### 9. New entries get permanent IDs
+
+A new entry now gets a temporary ID such as `dn:new-synset-1`, and the build
+refuses it. Two contributors would also both make that same ID. The browser
+makes a permanent ID instead. What it looks like is one of the open questions.
+
+### 10. Other contributors
 
 Someone else can then make changes and propose them.
 
-- **Serve the editor's routes in production.** They only exist in development
-  today.
-- **Guard the check.** Anyone can send it a file, and the check of a large
-  removal took 47 seconds. It needs a size limit on the body, a time limit and
-  a rate limit.
+- **Serve the rest of the editor's routes in production.**
 - **Link from the editor to GitHub's page for adding a file** to the dataset
   repository. For someone without write access, GitHub makes a fork and a pull
   request from that page.
@@ -183,7 +247,7 @@ Someone else can then make changes and propose them.
 ### Later
 
 - **Review in the editor.** A curator loads the change file of a pull request
-  and sees its changes on the pages. This needs nothing beyond steps 1 and 3.
+  and sees its changes on the pages. This needs nothing beyond pieces 3 and 8.
 - **Changes made by a script.** The script writes a change file, and both go in
   the pull request.
 - **Submitting without leaving the site.** Either the browser talks to GitHub
@@ -197,7 +261,7 @@ Someone else can then make changes and propose them.
   changes, but it can't choose between two values for one field, so the design
   question is what a conflict looks like in the editor.
 - **The snapshot on the server.** The server can hold the release with the
-  merged changes applied in memory. This closes the gaps of step 3 at once (see
+  merged changes applied in memory. This closes the gaps of piece 8 at once (see
   "Possible challenges"), and the browser no longer has to apply the merged
   changes itself.
 
@@ -232,8 +296,8 @@ contributor moves by hand.
   was said.
 - **The data has its own repository.** A change made by a script goes the same
   way as one made by hand.
-- **It can be built in small steps.** Step 1 is useful to a single
-  contributor, and each later step adds to it without replacing it.
+- **It can be built in small pieces.** Pieces 1 to 3 are useful to a single
+  contributor, and each later piece adds to them without replacing them.
 
 ### Against
 
@@ -260,22 +324,23 @@ contributor moves by hand.
 
 ## Open questions
 
-Only the first question comes up in step 1, and only once a release has a new
-entry. The picks are suggestions, and none of them is decided.
+Only the first question has to be answered before a piece is built. The picks
+are suggestions, and none of them is decided.
 
 | Question | Suggested | Needed before |
 | --- | --- | --- |
-| What does the permanent ID of a new entry look like? | Made in the browser, from the time or at random. It won't look like the existing numbers. | The first release with a new entry |
-| Where is the dataset repository, and who can merge? | In the same GitHub organisation as the code, with one curator at first. | Step 2 |
-| What does CI run to check a pull request? | The site's check route, which then goes to production before the rest of the editor. A build in CI is the alternative, and may not fit a free runner. | Step 2 |
-| What is a snapshot that others can fetch: a database, RDF files, or only the merged change files? | Only the merged file at first. A database is built when someone needs one. | Step 2 |
-| Who names a change file, and what decides the order? | The editor names the download with the UTC time, CI checks the name, and the build reads the files by name. | Step 2 |
-| Does a broken rule block a merge? | A violation does and a warning doesn't, as in the release build today. | Step 2 |
+| Is the editor branch merged to `master` before the pieces are built? | Yes, when the branch is ready for it. Each piece can then be a short branch with its own pull request. Otherwise the pieces are commits in a row on one branch. | Piece 1 |
+| What does the permanent ID of a new entry look like? | Made in the browser, from the time or at random. It won't look like the existing numbers. | Piece 9 |
+| Where is the dataset repository, and who can merge? | In the same GitHub organisation as the code, with one curator at first. | Piece 6 |
+| What does CI run to check a pull request? | The site's check route, which then goes to production before the rest of the editor. A build in CI is the alternative, and may not fit a free runner. | Piece 6 |
+| What is a snapshot that others can fetch: a database, RDF files, or only the merged change files? | Only the merged file at first. A database is built when someone needs one. | Piece 6 |
+| Who names a change file, and what decides the order? | The editor names the download with the UTC time, CI checks the name, and the build reads the files by name. | Piece 6 |
+| Does a broken rule block a merge? | A violation does and a warning doesn't, as in the release build today. | Piece 6 |
 | Are the change files of a release kept? | Yes, moved to a directory named after the release. | The first release from the dataset repository |
 | How does a snapshot become a release? | By hand, when a curator decides. One command then does the build, the exports and the GitHub release. | The first release from the dataset repository |
-| What happens to open pull requests and saved files at a release? | CI checks the open pull requests again. The editor warns when a loaded file names an older release. | Step 3 |
-| May contributors be asked to have a GitHub account, and may their proposals be public? | Yes for the first group, once it is clear what KU requires. | Step 4 |
-| Which licence covers a contribution? | CC BY-SA 4.0, stated in the README of the dataset repository and in the pull request template. | Step 4 |
+| What happens to open pull requests and saved files at a release? | CI checks the open pull requests again. The editor warns when a loaded file names an older release. | Piece 8 |
+| May contributors be asked to have a GitHub account, and may their proposals be public? | Yes for the first group, once it is clear what KU requires. | Piece 10 |
+| Which licence covers a contribution? | CC BY-SA 4.0, stated in the README of the dataset repository and in the pull request template. | Piece 10 |
 | How does someone without a GitHub account contribute? | They send a saved file to a curator, who opens the pull request. | Someone asks |
 | What does a conflict look like when two people share pending changes? | No pick yet. | Shared work |
 
@@ -358,8 +423,8 @@ closes all of them (see "Later").
 ## What was measured
 
 Applying merged changes is cheap, and validating them again with every check is
-not. That is why step 3 sends them as changes that the server applies and
-doesn't validate.
+not. That is why the check takes them as a base, which the server applies and
+doesn't validate (piece 4).
 
 | What | Time |
 | --- | --- |
