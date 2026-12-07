@@ -1,12 +1,15 @@
 (ns dk.cst.dannet.db.bootstrap-test
   "Tests for the changes that a release build makes."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.java.io :as io]
+            [clojure.test :refer [deftest is testing]]
             [dk.cst.theophrastus :as theo]
             [dk.cst.dannet.change :as change]
             [dk.cst.dannet.db.bootstrap :as bootstrap]
             [dk.cst.dannet.prefix :as prefix]
             [dk.cst.dannet.test-util :as util])
   (:import [clojure.lang ExceptionInfo]
+           [java.nio.file Files]
+           [java.nio.file.attribute FileAttribute]
            [org.apache.jena.tdb2 TDB2Factory]))
 
 (def entry
@@ -57,6 +60,17 @@ dn:word-2 ontolex:sense dn:sense-2 .")
   [dataset]
   (set (map last (theo/triples (theo/named-graph dataset prefix/dn-graph)
                                [:dn/entry-1 :ontolex/sense '_]))))
+
+(deftest change-files
+  (let [dir (.toFile (Files/createTempDirectory
+                       "changes" (make-array FileAttribute 0)))]
+    (try
+      (run! #(spit (io/file dir %) "[]") ["b.edn" "a.edn" "notes.txt"])
+      (is (= [(io/file dir "a.edn") (io/file dir "b.edn")]
+             (bootstrap/change-files dir))
+          "only the change files, sorted by name")
+      (finally
+        (run! io/delete-file (reverse (file-seq dir)))))))
 
 (deftest release-changes
   (is (empty? (mapcat change/problems (bootstrap/release-changes)))

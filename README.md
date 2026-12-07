@@ -310,6 +310,6 @@ When releasing a new version of the database:
    ```
 
 10. Bump `from` to the new version and set `to` to `"SNAPSHOT"`. Clear out the
-   release-specific block in `make-release-changes!` and the change files
-   that `release-changes` reads: their changes have now shipped. This readies
+   release-specific block in `make-release-changes!` and delete the change
+   files in `resources/changes/`: their changes have now shipped. This readies
    the next cycle.

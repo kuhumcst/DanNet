@@ -189,15 +189,23 @@
         (when ?shortLabel
           [?synset :dns/shortLabel ?shortLabel])))))
 
+(defn change-files
+  "The change files in the directory `dir`, sorted by name."
+  [dir]
+  (->> (.listFiles (io/file dir))
+       (filter #(str/ends-with? (.getName ^File %) ".edn"))
+       sort))
+
 (defn release-changes
-  "The changes of this release (see dk.cst.dannet.change), read from its
-  change files in the order they are applied. The files are cleared out once
-  the release has shipped."
+  "The changes of this release (see dk.cst.dannet.change), read from every
+  change file in resources/changes in the order of the file names. The files
+  are deleted once the release has shipped."
   []
+  ;; TODO: io/file can't open a directory inside a jar, so a release can only
+  ;;       be built from source.
   (into []
-        (mapcat #(db.change/read-changes (io/resource %)))
-        ["changes/dangling-oewn-links.edn"
-         "changes/stray-spaces.edn"]))
+        (mapcat db.change/read-changes)
+        (some-> (io/resource "changes") change-files)))
 
 (h/defn apply-changes!
   "Make the `changes` in the dn: graph of `dataset`, in order and in one

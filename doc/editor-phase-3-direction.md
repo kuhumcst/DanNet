@@ -2,7 +2,7 @@
 
 A proposal of 4 December 2026 for
 [issue #194](https://github.com/kuhumcst/DanNet/issues/194). Nothing in it is
-built or decided, and the plan on the issue is unchanged.
+decided, and the plan on the issue is unchanged.
 
 ## In short
 
@@ -147,8 +147,9 @@ What the pieces add up to:
 
 ### 1. The build reads every file in the change directory
 
-The release build reads the files sorted by name. Today `release-changes` names
-two files. A correction to a release is then a new file.
+This piece was built on 7 December 2026. The release build reads the `.edn`
+files in `resources/changes/` sorted by name (`change-files` in
+`db/bootstrap.clj`). A correction to a release is a new file there.
 
 ### 2. Pending changes are kept in the browser and can be saved
 
