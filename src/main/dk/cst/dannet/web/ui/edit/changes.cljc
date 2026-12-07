@@ -523,6 +523,46 @@
      (problem languages (first about)
               (count (distinct (map :focus-node about)))))])
 
+(rum/defc storage-notes
+  "What went wrong with the copy of the pending work in the browser's
+  storage, for a page with `opts` (see session/keep-work!): the browser
+  refused to store it, or an earlier copy couldn't be used and was moved
+  aside. That copy has a link that downloads it and a button that deletes
+  it.
+
+  Both are a status, so that they are read out when they come up. The
+  button goes away with its text, so the focus moves to the status of the
+  list first."
+  [{:keys [languages not-stored? unusable] :as opts}]
+  [:div.changes-storage
+   [:div {:role "status"}
+    (when not-stored?
+      (error/message :warning
+                     (i18n/da-en languages
+                       (str "Ændringerne kunne ikke gemmes i browseren, så "
+                            "de forsvinder, når siden lukkes.")
+                       (str "The changes couldn't be stored in the browser, "
+                            "so they will be gone when the page is closed."))))
+    (when unusable
+      [:p#unusable-changes
+       (i18n/da-en languages
+         (str "Ændringer, der var gemt i browseren, kunne ikke bruges og "
+              "er lagt til side.")
+         (str "Changes that were stored in the browser couldn't be used "
+              "and were set aside."))])]
+   (when unusable
+     [:p
+      [:a {:href             (str "data:application/edn;charset=utf-8,"
+                                  #?(:cljs (js/encodeURIComponent unusable)))
+           :download         "dannet-changes.edn"
+           :aria-describedby "unusable-changes"}
+       (i18n/da-en languages "Hent dem som fil" "Download them as a file")]
+      [:button {:type             "button"
+                :aria-describedby "unusable-changes"
+                :on-click         #(do (focus-status!)
+                                       (session/delete-unusable!))}
+       (i18n/da-en languages "Slet dem" "Delete them")]])])
+
 (rum/defc changes-list < look-up-references
   "The pending changes in `opts`, by the resource that each is made to, or
   a note that there are none. Their number is a status, so that an undo is
@@ -543,6 +583,7 @@
                (count sections) (if one? " ressource" " ressourcer"))
           (str n (if (= n 1) " change to " " changes to ")
                (count sections) (if one? " resource" " resources"))))]
+     (storage-notes opts)
      (when (seq sections)
        [:<>
         (check-control opts)

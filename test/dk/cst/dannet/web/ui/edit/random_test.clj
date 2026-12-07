@@ -16,7 +16,8 @@
             [dk.cst.dannet.entry :as entry]
             [dk.cst.dannet.web.i18n :as i18n]
             [dk.cst.dannet.web.ui.edit.changes :as changes]
-            [dk.cst.dannet.web.ui.edit.row :as row])
+            [dk.cst.dannet.web.ui.edit.row :as row]
+            [dk.cst.dannet.web.ui.edit.session :as session])
   (:import [java.io StringReader]
            [java.util Random]))
 
@@ -517,7 +518,12 @@
       (when (not= net (change/net located))
         [[:other-triples]])
       (when (not= located (db.change/read-changes (StringReader. text)))
-        [[:other-text]]))))
+        [[:other-text]])
+      ;; the browser's storage gives the pending work back as it was
+      (let [work (session/work state)]
+        (when-let [text (session/work->text work)]
+          (when (not= work (session/text->work text))
+            [[:other-stored-work]]))))))
 
 (defn- walk
   "The first of `n` random edits from the `seed` that leaves a problem, as

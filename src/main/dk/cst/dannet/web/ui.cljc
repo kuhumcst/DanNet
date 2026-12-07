@@ -8,6 +8,7 @@
             #?(:clj  [dk.cst.dannet.web.ui.error :as error]
                :cljs [dk.cst.dannet.web.ui.error :as error :include-macros true])
             [dk.cst.dannet.web.ui.edit.changes :as changes]
+            [dk.cst.dannet.web.ui.edit.session :as session]
             [dk.cst.dannet.web.ui.model :as model]
             [dk.cst.dannet.web.ui.page :as page]
             [dk.cst.dannet.web.ui.rdf :as rdf]
@@ -152,7 +153,14 @@
    :changes   {:render changes/page :nav-class "dannet"}
    :error     {:render page/error}})
 
-(rum/defc page-shell < rum/reactive
+(rum/defc page-shell
+  < rum/reactive
+    ;; The server renders the first page without the pending work, and the
+    ;; browser has to draw the same HTML before it draws anything else. So
+    ;; the work is only taken up once that page is drawn.
+    {:did-mount (fn [state]
+                  (session/keep-work!)
+                  state)}
   [{:keys [page data prefs]}]
   (let [{:keys [render nav-class]
          :or   {render page/not-found}} (get pages page)

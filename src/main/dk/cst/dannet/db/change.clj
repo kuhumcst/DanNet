@@ -19,9 +19,7 @@
 (defn read-changes
   "The vector of changes in the EDN `source`, e.g. a file or a resource."
   [source]
-  (edn/read-string {:readers {'rdf/langstring term/read-langstring
-                              'rdf/literal    term/read-literal}}
-                   (slurp source)))
+  (edn/read-string {:readers change/readers} (slurp source)))
 
 (defn- values-by-property
   "The values of the blank `node` in the graph `g`, as a map of a property

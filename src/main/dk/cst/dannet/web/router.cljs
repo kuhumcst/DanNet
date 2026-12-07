@@ -226,6 +226,9 @@
                 (when (current? path)
                   (show-error!))))))
 
+;; TODO: the server answers the path of a new entry with an empty 404, so
+;;       loading its page directly, e.g. on a reload, shows nothing. The
+;;       pending work is still in the browser's storage.
 (defn- new-entry
   "The new entry that `path` is the page of, as a map of its temporary :id
   and its :class in the pending changes, or nil when it is the page of

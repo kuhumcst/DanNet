@@ -1,8 +1,15 @@
 (ns dk.cst.dannet.web.ui.edit.session
   "What edit mode keeps in the session of the user (see the default-state of
   dk.cst.dannet.web.app): whether it is on, the pending changes, and the
-  places and the labels that go with the changes."
-  (:require [dk.cst.dannet.web.app :as app]))
+  places and the labels that go with the changes.
+
+  The changes, the places and the labels are the pending work of an editor.
+  The browser's storage holds a copy of it, so that the work is still there
+  when the page is loaded again or opened in another tab (see keep-work!)."
+  (:require [clojure.edn :as edn]
+            [taoensso.telemere :as t]
+            [dk.cst.dannet.change :as change]
+            [dk.cst.dannet.web.app :as app]))
 
 (defn toggle-edit-mode!
   "Toggle the `:edit-mode` cookie."
@@ -24,9 +31,144 @@
 
 (defn update-changes!
   "Apply `f` to the pending changes of the session and `args`, e.g. a
-  function of dk.cst.dannet.change and a triple. The changes are only kept
-  in memory, so loading the page again loses them."
+  function of dk.cst.dannet.change and a triple."
   [f & args]
   ;; a check of other changes says nothing about these
   (swap! app/session #(-> (apply update % :changes f args)
                           (dissoc :check))))
+
+(defn work
+  "The pending work in `session`: its changes, with the places and the labels
+  that go with them."
+  [session]
+  (select-keys session [:changes :nodes :labels]))
+
+(def version
+  "The version of the form that the pending work is stored in. It has to go
+  up when the changes, the places or the labels change form, so that an
+  older text isn't taken for a current one."
+  1)
+
+(defn work->text
+  "The pending `work` as the EDN text that the browser stores, or nil when
+  it has no changes."
+  [work]
+  (when (seq (:changes work))
+    (pr-str (assoc work :version version))))
+
+(defn text->work
+  "The pending work in the stored `text`, or nil when the text can't be
+  used: it isn't EDN, or another version of the editor wrote it."
+  [text]
+  (let [stored (try
+                 (edn/read-string {:readers change/readers} text)
+                 (catch #?(:clj Exception :cljs :default) _))]
+    (when (and (map? stored) (= version (:version stored)))
+      (work stored))))
+
+(defn with-work
+  "The `session` with the `stored` work in place of its own, and with no
+  work when it is nil. What the server said about the old work is dropped
+  too."
+  [session stored]
+  (-> (merge session (work app/default-state) stored)
+      (dissoc :check :references)))
+
+#?(:cljs
+   (do
+     (def storage-key
+       "The key of the pending work in the browser's storage."
+       "dannet/pending-work")
+
+     (def unusable-key
+       "The key that a stored text is moved to when it can't be used."
+       (str storage-key "/unusable"))
+
+     ;; The work that this tab last read from the storage or wrote to it.
+     ;; Only other work is written or taken up.
+     (defonce seen
+       (atom (work app/default-state)))
+
+     (defn- store!
+       "Write the pending `work` to the browser's storage, or remove it from
+       the storage when it has no changes. The session keeps whether the
+       browser refused, for the page of the pending changes."
+       [work]
+       (reset! seen work)
+       (let [refused? (try
+                        (if-let [text (work->text work)]
+                          (.setItem js/localStorage storage-key text)
+                          (.removeItem js/localStorage storage-key))
+                        false
+                        (catch :default e
+                          (t/log! {:level :warn :error e}
+                                  "The pending changes could not be stored")
+                          true))]
+         (when (not= refused? (boolean (:not-stored? @app/session)))
+           (swap! app/session assoc :not-stored? refused?))))
+
+     (defn- show-unusable!
+       "Put the text that was moved aside in the session, for the page of
+       the pending changes."
+       []
+       (let [text (.getItem js/localStorage unusable-key)]
+         (when (not= text (:unusable @app/session))
+           (swap! app/session assoc :unusable text))))
+
+     (defn- take-up!
+       "Make the work in the browser's storage the work of the session. A
+       text that can't be used is moved aside, so that the work of the
+       session doesn't overwrite it. Nothing is taken up while the browser
+       refuses to store, since the session is then ahead of the storage.
+
+       It is also the listener of the events that keep-work! listens to, so
+       it takes an event and ignores it."
+       [& _]
+       (try
+         (let [text   (.getItem js/localStorage storage-key)
+               stored (some-> text text->work)]
+           (cond
+             (:not-stored? @app/session)
+             nil
+
+             (and text (nil? stored))
+             (do
+               (.setItem js/localStorage unusable-key text)
+               (store! (work @app/session)))
+
+             :else
+             (let [session (with-work @app/session stored)]
+               (when (not= (work session) @seen)
+                 (reset! seen (work session))
+                 (reset! app/session session))))
+           (show-unusable!))
+         (catch :default e
+           (t/log! {:level :warn :error e}
+                   "The stored pending changes could not be read"))))))
+
+(defn keep-work!
+  "Take up the pending work in the browser's storage, and keep the storage
+  up to date with the session from now on.
+
+  A change in the session is written to the storage. What another tab
+  writes there is taken up, also when this tab is shown again, since a tab
+  that was put away can miss it. Calling it again does no harm."
+  []
+  #?(:cljs
+     (do
+       (add-watch app/session ::storage
+                  (fn [_ _ _ session]
+                    (when (not= (work session) @seen)
+                      (store! (work session)))))
+       (.addEventListener js/window "storage" take-up!)
+       (.addEventListener js/window "pageshow" take-up!)
+       (.addEventListener js/document "visibilitychange" take-up!)
+       (take-up!))))
+
+(defn delete-unusable!
+  "Delete the text that was moved aside in the browser's storage."
+  []
+  #?(:cljs
+     (do
+       (.removeItem js/localStorage unusable-key)
+       (show-unusable!))))

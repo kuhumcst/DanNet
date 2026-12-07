@@ -114,9 +114,25 @@ article.changes section h2 {
     margin-top: var(--spacing-xxl);
 }
 
-:is(.changes-check, .changes-submit) button,
+:is(.changes-check, .changes-submit, .changes-storage) button,
 .entry-button {
     padding: var(--spacing-xs) var(--spacing-m);
+}
+
+/* What went wrong with the copy of the changes in the browser's storage is
+   said below their number, with a link and a button on a line of their own
+   (see ui.edit.changes). */
+.changes-storage {
+    text-align: center;
+    color: var(--color-muted);
+}
+
+.changes-storage p {
+    margin: 0 0 var(--spacing-s) 0;
+}
+
+.changes-storage :is(a, button) {
+    margin: 0 var(--spacing-xs);
 }
 
 /* An entry has a button below its IRI, on its own page and in the list of

@@ -38,9 +38,28 @@ undo each edit on its own:
 ```
 
 They are the `:changes` of the session, which is an atom in
-[web.app](/src/main/dk/cst/dannet/web/app.cljc). The session only lives in
-memory, so you lose the changes when you reload the page. The docstring of
+[web.app](/src/main/dk/cst/dannet/web/app.cljc). The docstring of
 `default-state` describes the other keys that go with the changes.
+
+The browser's storage holds a copy of the changes, so they are still there
+when you reload the page or open another tab (see `keep-work!` in
+[edit.session](/src/main/dk/cst/dannet/web/ui/edit/session.cljc)). The copy
+is taken up after the first page is drawn, since the server renders that
+page without the changes.
+
+Three things keep the copy from going wrong unseen:
+
+- The copy names the version of its form. A copy that can't be read, or
+  that another version of the editor wrote, is moved aside and not
+  overwritten. The page of the changes says so, with a link that downloads
+  the copy and a button that deletes it.
+- A tab reads the copy again when it is shown, since it can miss what
+  another tab wrote while it was put away.
+- When the browser refuses to store the changes, the page of the changes
+  says that they will be gone when the page is closed.
+
+The copy doesn't know whether the data has changed under the changes. The
+check finds that out.
 
 ## From a click to a redrawn row
 

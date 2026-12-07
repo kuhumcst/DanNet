@@ -314,6 +314,11 @@
               [[] (update-vals nodes :values)]
               (gather changes (some-fn new? temporary? removed?))))))
 
+(def readers
+  "The EDN tag readers for the literals in the text of a change."
+  {'rdf/langstring term/read-langstring
+   'rdf/literal    term/read-literal})
+
 (defn- triples-text
   "The `triples` under a key of a change as EDN text: the patterns of a
   :where in their order, and a set of triples sorted, so that a change
