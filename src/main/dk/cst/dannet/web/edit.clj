@@ -188,6 +188,8 @@
 (def check-ic
   "What the editorial shapes say about the changes in the body of the
   request, an EDN text as a change file has it (see shapes/check-changes).
+  The body can also be a map of the :changes and a :base of changes that
+  are made first and aren't checked, e.g. the ones merged since the release.
 
   A change can break a rule of a resource that it doesn't name, e.g. one
   that refers to a removed resource. So the labels of the first hundred
@@ -195,9 +197,9 @@
   {:name  ::check
    :enter (fn [{:keys [request] :as ctx}]
             (let [{:keys [dataset inference]} @instance/db
-                  check (shapes/check-changes
-                          dataset
-                          (db.change/read-changes (:body request)))
+                  body  (db.change/read-changes (:body request))
+                  {:keys [base changes]} (if (map? body) body {:changes body})
+                  check (shapes/check-changes dataset base changes)
                   about (into #{}
                               (comp (keep :focus-node)
                                     (filter keyword?)

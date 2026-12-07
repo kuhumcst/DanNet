@@ -340,6 +340,22 @@ dn:entry-2 a ontolex:LexicalEntry ;
                      g [(replace-form kat #rdf/langstring ["katte" "da"])
                         (replace-form kat #rdf/langstring ["katten" "da"])]))
           "the second one is stale"))
+    (testing "a base is made first and isn't validated"
+      (let [katte   #rdf/langstring ["katte" "da"]
+            onwards (replace-form katte #rdf/langstring ["katten" "da"])]
+        (is (thrown? clojure.lang.ExceptionInfo
+                     (shapes/validate-changes g [onwards]))
+            "a change that is stale on the data")
+        (is (:conforms? (shapes/validate-changes
+                          g [(replace-form kat katte)] [onwards]))
+            "fits on top of the base")
+        (is (:conforms? (shapes/validate-changes
+                          g
+                          [{:retract #{[:dn/entry-1 :rdfs/label "hund"]}}]
+                          [{:add #{[:dn/entry-1 :ontolex/sense :dn/sense-2]}}]))
+            "a rule that the base breaks isn't held against the changes")
+        (is (= onwards (:change (shapes/check-changes g [onwards] [])))
+            "a check names a change of the base that can't be made")))
     (testing "a conforming edit passes and the base graph is never mutated"
       (is (:conforms? (shapes/validate-changes
                         g [{:add #{[:dn/entry-1 :ontolex/sense :dn/sense-2]}}])))
@@ -350,8 +366,8 @@ dn:entry-2 a ontolex:LexicalEntry ;
           stale {:retract #{[:dn/entry-1 :rdfs/label "kat"]}}]
       (is (= {:error  "The patterns of a change match 0 times, not exactly once"
               :change stale}
-             (shapes/check-changes g [stale])))
-      (is (:conforms? (shapes/check-changes g [])))))
+             (shapes/check-changes g [] [stale])))
+      (is (:conforms? (shapes/check-changes g [] [])))))
   (testing "a change only reaches the dn: graph"
     (let [g (util/ttl->dataset (str prefixes "dn:entry-1 rdfs:label \"hund\" ."))]
       (theo/transact! (theo/named-graph g "<https://example.com/other>")

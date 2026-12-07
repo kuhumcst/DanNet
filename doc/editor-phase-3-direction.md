@@ -176,10 +176,12 @@ code turns the first into the second (see "Possible challenges").
 
 ### 4. The check takes merged changes as a base
 
-The check takes two lists of changes: the merged ones, which the server applies
-first and doesn't validate, and the ones to check. The server then needs no
-copy of the merged changes and never contacts GitHub. CI (piece 6) and the
-editor (piece 8) both send the merged file this way.
+This piece was built on 7 December 2026. The check takes two lists of changes:
+the merged ones, which the server applies first and doesn't validate, and the
+ones to check. The body of a request is a change file as before, or a map of a
+`:base` and the `:changes`. The server then needs no copy of the merged
+changes and never contacts GitHub. CI (piece 6) and the editor (piece 8) both
+send the merged file this way.
 
 ### 5. The check runs in production
 

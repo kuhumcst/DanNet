@@ -185,6 +185,12 @@ release build would derive and validates every resource that the changes
 touch. It leaves out the problems that a resource already had, so you only
 see what your changes break.
 
+The body of the request can also be a map of the `:changes` and a `:base`.
+The server makes the changes of the base first and doesn't validate them.
+They are changes that are accepted already, e.g. the ones merged since the
+release that the server shows, so the check runs on the data as it will be.
+The editor doesn't send a base yet.
+
 Blank nodes need a step of their own, since their labels don't last from one
 release to the next. A pending change names a blank node by its label on the
 page, and the session keeps the place of the node under `:nodes`. When you

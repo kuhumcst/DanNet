@@ -325,39 +325,52 @@
   that the ones before it leave. The copy then gets the values that the
   release build derives (see derived/derive!). Then every node that the
   changes touch is validated in the union of the graphs. A result that a
-  node already had before the changes is left out."
-  [{:keys [^Dataset dataset prefixes] :as db} changes]
-  (txn/with-read-transaction db
-    (let [shapes  @editorial-shapes
-          dsg     (.asDatasetGraph dataset)
-          dn      (NodeFactory/createURI prefix/dn-uri)
-          delta   (Delta. (.getGraph dsg dn))
-          dn-db   (graph-db delta prefixes)
-          made    (mapv #(db.change/apply-change! dn-db %) changes)
-          _       (derived/derive! dn-db made)
-          union   (.getUnionGraph (with-graph dsg dn delta))
-          before  (graph-db (.getUnionGraph dsg) prefixes)
-          after   (graph-db union prefixes)
-          found   (fn [db node]
-                    (remove link-result?
-                            (:results (validate-node db shapes node))))
-          ;; a node is only validated as it was when it has results now
-          brought (fn [node]
-                    (when-some [now (not-empty (found after node))]
-                      (remove (set (found before node)) now)))
-          results (into []
-                        (mapcat brought)
-                        (touched union (linked-properties shapes) prefixes
-                                 made))]
-      {:conforms? (empty? results)
-       :results   results})))
+  node already had before the changes is left out.
+
+  The changes of `base` are made first, in the same way, and aren't
+  validated. They are changes that are accepted already, e.g. the ones
+  merged since the release that the db holds."
+  ([db changes]
+   (validate-changes db [] changes))
+  ([{:keys [^Dataset dataset prefixes] :as db} base changes]
+   (txn/with-read-transaction db
+     (let [shapes  @editorial-shapes
+           dsg     (.asDatasetGraph dataset)
+           dn      (NodeFactory/createURI prefix/dn-uri)
+           ;; one copy holds the base, and one on top of it the changes
+           based   (Delta. (.getGraph dsg dn))
+           base-db (graph-db based prefixes)
+           _       (->> (mapv #(db.change/apply-change! base-db %) base)
+                        (derived/derive! base-db))
+           delta   (Delta. based)
+           dn-db   (graph-db delta prefixes)
+           made    (mapv #(db.change/apply-change! dn-db %) changes)
+           _       (derived/derive! dn-db made)
+           union   (.getUnionGraph (with-graph dsg dn delta))
+           before  (graph-db (.getUnionGraph (with-graph dsg dn based))
+                             prefixes)
+           after   (graph-db union prefixes)
+           found   (fn [db node]
+                     (remove link-result?
+                             (:results (validate-node db shapes node))))
+           ;; a node is only validated as it was when it has results now
+           brought (fn [node]
+                     (when-some [now (not-empty (found after node))]
+                       (remove (set (found before node)) now)))
+           results (into []
+                         (mapcat brought)
+                         (touched union (linked-properties shapes) prefixes
+                                  made))]
+       {:conforms? (empty? results)
+        :results   results}))))
 
 (defn check-changes
-  "What validate-changes says about the `changes` to the dn: graph of `db`,
-  or a map of the :error and the :change when one of them can't be made."
-  [db changes]
+  "What validate-changes says about the `changes` to the dn: graph of `db`
+  on top of the `base`, or a map of the :error and the :change when one of
+  them can't be made, in the base or in the changes."
+  [db base changes]
   (try
-    (validate-changes db changes)
+    (validate-changes db base changes)
     (catch clojure.lang.ExceptionInfo e
       {:error  (ex-message e)
        :change (:change (ex-data e))})))
