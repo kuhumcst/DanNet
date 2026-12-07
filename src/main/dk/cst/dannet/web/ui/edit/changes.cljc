@@ -491,12 +491,32 @@
      (when error
        (error/message :error [:span {:lang "en"} error] (pr-str change)))]))
 
+(defn file-name
+  "The name of a change file that is saved at the `time`, an ISO text in
+  UTC, e.g. 2026-12-07T1015-changes.edn. The time comes first, so that the
+  files of an editor sort in the order they were saved."
+  [time]
+  (str (str/replace (subs time 0 16) ":" "") "-changes.edn"))
+
 (rum/defcs submit-control < (rum/local false ::submitted?)
-  "The button that submits the pending changes in `opts`. For now it shows
-  the text that would be submitted (see change/submission)."
+  "The link that saves the pending changes in `opts` as a change file, and
+  the button that submits them. Nothing takes a submitted change yet, so the
+  button shows the text that would be submitted (see change/submission),
+  which is also the text of the file."
   [state {:keys [languages changes nodes] :as opts}]
   (let [submitted? (::submitted? state)]
     [:div.changes-submit
+     ;; the file is named when it is saved
+     [:a {:href     (str "data:application/edn;charset=utf-8,"
+                         #?(:cljs (js/encodeURIComponent
+                                    (change/submission changes nodes))))
+          :download ""
+          :on-click #?(:clj  nil
+                       :cljs #(set! (.-download (.-currentTarget %))
+                                    (file-name (.toISOString (js/Date.)))))}
+      (i18n/da-en languages
+        "Hent ændringerne som fil"
+        "Download the changes as a file")]
      [:button {:type     "button"
                :on-click #(reset! submitted? true)}
       (i18n/da-en languages

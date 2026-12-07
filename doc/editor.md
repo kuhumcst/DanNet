@@ -197,7 +197,8 @@ pattern that finds the node:
 ```
 
 The submit button only shows this text for now, since nothing accepts a
-submitted change yet.
+submitted change yet. The link above the button saves the same text as a
+change file, named after the time that it is saved at.
 
 ## Tests
 

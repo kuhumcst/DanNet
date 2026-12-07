@@ -162,6 +162,11 @@
     (is (= "1 fejl og 1 advarsel."
            (#'changes/check-summary ["da"] {:results [error warning]})))))
 
+(deftest file-names
+  (is (= "2026-12-07T1015-changes.edn"
+         (changes/file-name "2026-12-07T10:15:30.123Z"))
+      "the time to the minute, without what a file name can't have"))
+
 (deftest submission
   (let [db      (util/ttl->dataset "
 @prefix dn: <https://wordnet.dk/dannet/data/> .

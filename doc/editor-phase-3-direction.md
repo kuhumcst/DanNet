@@ -160,9 +160,9 @@ files in `resources/changes/` sorted by name (`change-files` in
   moved aside, not overwritten, and the page of the changes says so. One gap is
   left: the server answers the path of a new entry with an empty 404, so a
   reload on the page of a new entry shows nothing, though the changes are kept.
-- **Save the pending changes as a file.** The editor already writes them as the
-  text of a change file (`change/submission`). It shows that text and sends it
-  to the check, so a download button is all that is missing.
+- **Save the pending changes as a file.** This part was built on 7 December
+  2026. A link on the page of the changes downloads them as the text of a
+  change file (`change/submission`), named after the UTC time.
 - **Show how many changes aren't saved.** A count in edit mode is more reliable
   than a warning on leaving the page, which browsers don't always show. The
   header already shows the number of pending changes, so what is missing is
