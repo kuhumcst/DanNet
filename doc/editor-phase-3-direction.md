@@ -153,14 +153,20 @@ files in `resources/changes/` sorted by name (`change-files` in
 
 ### 2. Pending changes are kept in the browser and can be saved
 
-- **Keep the pending changes in the browser's storage.** Today they are in
-  memory, and loading the page again loses them. A change file is small text,
-  so `localStorage` is enough.
+- **Keep the pending changes in the browser's storage.** This part was built on
+  7 December 2026 (`keep-work!` in `web/ui/edit/session.cljc`). The changes are
+  in `localStorage`, so they are still there after a reload and in another tab.
+  The stored copy names the version of its form. A copy that can't be used is
+  moved aside, not overwritten, and the page of the changes says so. One gap is
+  left: the server answers the path of a new entry with an empty 404, so a
+  reload on the page of a new entry shows nothing, though the changes are kept.
 - **Save the pending changes as a file.** The editor already writes them as the
   text of a change file (`change/submission`). It shows that text and sends it
   to the check, so a download button is all that is missing.
 - **Show how many changes aren't saved.** A count in edit mode is more reliable
-  than a warning on leaving the page, which browsers don't always show.
+  than a warning on leaving the page, which browsers don't always show. The
+  header already shows the number of pending changes, so what is missing is
+  whether they have been saved as a file.
 
 ### 3. A change file can be loaded into the editor
 
@@ -224,7 +230,9 @@ A change is then made and checked against the same data as its pull request.
 - **Send the merged changes with each check,** as the base of piece 4.
 - **Write the base into a saved file:** the release, and the last merged change
   file that the changes were made on. A file that is loaded later can then be
-  compared with the current snapshot.
+  compared with the current snapshot. The copy in the browser's storage gets
+  the same base, so that the editor can say when the data has changed under
+  the changes that it keeps.
 - **Say what the editor is working from,** e.g. the release of 2 October 2026
   with 14 merged changes.
 
@@ -266,12 +274,33 @@ Someone else can then make changes and propose them.
   "Possible challenges"), and the browser no longer has to apply the merged
   changes itself.
 
+- **A backup of the pending changes on the server.** This is not decided. The
+  browser's storage can be emptied without the contributor doing anything,
+  e.g. by Safari when the site hasn't been used for seven days. The changes are
+  then gone, unless they were saved as a file. A backup would work like this:
+  - The browser sends the pending changes to the server when they change. The
+    server keeps the latest text in a file under a random key, and sets a
+    cookie with the key. A cookie that the server sets isn't deleted with the
+    storage.
+  - When the storage is empty and the cookie names a backup, the browser takes
+    the backup up.
+  - A link with the key opens the same changes in another browser. That also
+    covers handing work to a colleague.
+  - A backup that nobody has touched for some months is deleted.
+
+  It costs a route that writes, with a size limit and a rate limit, a folder
+  on the production machine that has to be cleaned, and a line on the privacy
+  page. It is also the first thing that the server stores about an edit. It is
+  worth building if invited contributors lose work this way, and not if saving
+  a file turns out to be enough.
+
 ### Left out
 
 - **A copy of the pending changes on the server for each browser.** The rate
   limiter tells browsers apart by IP address and two request headers. Several
   people can share those, and they change when someone moves to another
   network. It would also be the first thing the server stores about an edit.
+  A cookie with a key avoids the first problem (see the backup under "Later").
 
 ## Pros and cons
 
