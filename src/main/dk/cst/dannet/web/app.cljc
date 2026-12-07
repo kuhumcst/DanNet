@@ -21,8 +21,9 @@
   those of the resources in the changes, for a page that doesn't have them.
   The :check is what the server last said about the changes, and the
   :references are how many triples point to what the changes unreference.
-  The browser's storage holds a copy of the changes, and :not-stored? and
-  :unusable say what went wrong with it (see ui.edit.session)."
+  The browser's storage holds a copy of the changes. The session is :kept?
+  once the copy is taken up, and :not-stored? and :unusable say what went
+  wrong with it (see ui.edit.session)."
   {:languages    nil
    :search       {:completion {}
                   :s          ""}

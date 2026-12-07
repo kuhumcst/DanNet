@@ -45,7 +45,8 @@ The browser's storage holds a copy of the changes, so they are still there
 when you reload the page or open another tab (see `keep-work!` in
 [edit.session](/src/main/dk/cst/dannet/web/ui/edit/session.cljc)). The copy
 is taken up after the first page is drawn, since the server renders that
-page without the changes.
+page without the changes. Until then a page in edit mode hides its content,
+so that the values of the data don't show first.
 
 Three things keep the copy from going wrong unseen:
 

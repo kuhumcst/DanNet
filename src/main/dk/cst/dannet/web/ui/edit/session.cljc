@@ -152,7 +152,9 @@
 
   A change in the session is written to the storage. What another tab
   writes there is taken up, also when this tab is shown again, since a tab
-  that was put away can miss it. Calling it again does no harm."
+  that was put away can miss it. The session is :kept? from then on, which
+  shows the content of an editor's page (see ui/page-shell). Calling it
+  again does no harm."
   []
   #?(:cljs
      (do
@@ -163,7 +165,8 @@
        (.addEventListener js/window "storage" take-up!)
        (.addEventListener js/window "pageshow" take-up!)
        (.addEventListener js/document "visibilitychange" take-up!)
-       (take-up!))))
+       (take-up!)
+       (swap! app/session assoc :kept? true))))
 
 (defn delete-unusable!
   "Delete the text that was moved aside in the browser's storage."

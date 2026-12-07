@@ -207,7 +207,12 @@
      ;; the client renders it as class="", which breaks hydration.
      [:div#content (when full-diagram?
                      {:class "full-screen"})
-      [:main
+      ;; The server renders an editor's page without the pending changes,
+      ;; which only the browser has. The content is hidden until they are
+      ;; taken up, so that the values of the data don't show first.
+      [:main (when (and (or (:edit-mode state) (= page :changes))
+                        (not (:kept? state)))
+               {:class "awaiting-changes"})
        (error/try-render (render (assoc opts :nav-class nav-class'))
                          (page/error opts))]
       (page-footer languages)]]))

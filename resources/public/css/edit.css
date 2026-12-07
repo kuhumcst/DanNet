@@ -119,6 +119,12 @@ article.changes section h2 {
     padding: var(--spacing-xs) var(--spacing-m);
 }
 
+/* An editor's page hides its content until the browser has taken up the
+   pending changes (see ui/page-shell). */
+main.awaiting-changes {
+    visibility: hidden;
+}
+
 /* What went wrong with the copy of the changes in the browser's storage is
    said below their number, with a link and a button on a line of their own
    (see ui.edit.changes). */
