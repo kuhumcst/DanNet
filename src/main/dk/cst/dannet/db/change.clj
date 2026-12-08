@@ -21,11 +21,6 @@
            [org.apache.jena.rdf.model Model ModelFactory]
            [org.apache.jena.sparql.syntax ElementTriplesBlock]))
 
-(defn read-changes
-  "The vector of changes in the EDN `source`, e.g. a file or a resource."
-  [source]
-  (change/read-edn (slurp source)))
-
 (defn- values-by-property
   "The values of the blank `node` in the graph `g`, as a map of a property
   to a set of values."
@@ -216,7 +211,7 @@
    (resolve-change db change (bindings db change)))
   ([db {:keys [unreference] :as change} names]
    (let [others (some->> (seq unreference) (set) (referring db))]
-     (cond-> (change/bind-variables change names)
+     (cond-> (change/rename (select-keys change [:add :retract]) names)
        (seq others) (update :retract (fnil into #{}) others)))))
 
 (defn apply-change!

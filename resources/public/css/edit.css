@@ -127,7 +127,7 @@ article.changes section h2 {
    that loads a file is alone. */
 .changes-controls__grid {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     gap: var(--spacing-s);
 }
 
@@ -201,16 +201,6 @@ main.awaiting-changes {
 
 .changes-controls p {
     margin: 0;
-}
-
-/* The text that would be submitted is as wide as the list, and a long line
-   wraps, so that the text never has to be scrolled sideways. */
-.changes-controls pre {
-    align-self: stretch;
-    margin: 0;
-    overflow: visible;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
 }
 
 /* A value that replaces another is shown below the one that it replaces,

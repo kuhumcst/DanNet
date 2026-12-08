@@ -305,14 +305,10 @@ dn:sense-1 a ontolex:LexicalSense ;
 
 (deftest bad-files
   (let [pending #(db.change/pending g (:changes (change/read-file %)))]
-    (doseq [[what text] bad/malformed]
-      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Not a valid change: "
-                            (pending text))
-          what))
     (is (thrown-with-msg? clojure.lang.ExceptionInfo
-                          #"not-a-predicate, not-an-object"
+                          #"Not a valid change: not-a-predicate, not-an-object"
                           (pending "[{:add #{[:dn/word-1 5 nil]}}]"))
-        "the message names the problems")
+        "a change of the wrong form is refused with the names of its problems")
     ;; a value that the database has no literal for is refused in the same
     ;; way, so the routes only have one kind of exception to answer
     (doseq [[what text] bad/odd]

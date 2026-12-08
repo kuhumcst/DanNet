@@ -76,25 +76,20 @@
   (when (seq (:changes work))
     (pr-str (assoc work :version version))))
 
-(def malformed
-  "The problems of a change that make it no change at all, pending or in a
-  file (see change/problems)."
-  #{:not-a-change :not-a-collection :unknown-key :not-a-triple
-    :not-a-subject :not-a-predicate :not-an-object :not-a-resource})
-
 (defn usable?
   "Can the editor show the pending `work`? Its :changes have to be a vector
-  of changes of the right form (see malformed), with sets under their keys.
-  Each resource and property has a prefix, and each blank node has a place
-  in the :nodes.
+  of changes with sets under their keys. A change may have the two problems
+  that a blank node named by its label gives, and no other (see
+  change/problems). Each resource and property has a prefix, and each blank
+  node has a place in the :nodes.
 
   A change file can also name an IRI in angle brackets, which the editor
   has no way to show as a subject, a property or a resource to unreference."
   [{:keys [changes nodes] :as work}]
   (and (vector? changes)
        (every? (fn [change]
-                 (and (not-any? (comp malformed :problem)
-                                (change/problems change))
+                 (and (every? (comp #{:blank-node :unlinked-node} :problem)
+                              (change/problems change))
                       (every? set? (vals change))
                       (every? keyword? (:unreference change))
                       (every? (fn [[s p]]

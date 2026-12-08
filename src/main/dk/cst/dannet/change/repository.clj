@@ -4,8 +4,8 @@
 
   A change file is proposed there as a pull request. The check job asks a
   DanNet site whether the file can be merged. Once it is merged, the accept
-  job gives its new entries their permanent IDs, and the merge job writes
-  every merged change as one file, which an editor and a check start from.
+  job gives its new entries their permanent IDs and writes every merged
+  change as one file, which an editor and a check start from.
 
   The repository names a commit of this code and runs the jobs with
   clojure -X, so each job is a function of one map. A file can come from
@@ -52,15 +52,15 @@
   taken."
   [dir kept]
   (let [files (change-files dir)
+        ;; the earlier releases have a folder each
         older (filter #(str/ends-with? (.getName ^File %) ".edn")
                       (file-seq (io/file kept)))]
     (doall
       (for [file  files
-            :let  [text (slurp file)]
             :when (seq (change/temporary-ids (file-changes file)))]
         (let [others (remove #{file} (concat older files))
               taken  (change/taken (apply str (map slurp others)))]
-          (spit file (change/accept text taken))
+          (spit file (change/accept (slurp file) taken))
           file)))))
 
 (def file-name
@@ -114,7 +114,8 @@
   "What the check of the site at `url` says about the `changes` on top of
   the `base` (see dk.cst.dannet.web.edit/check-ic). A busy site is asked
   again after the seconds that it says, three times at most. An answer
-  without a check is a map of the :status and the :body."
+  without a check is a map of the :status, and a site that gave none is a
+  map of why it is :unreachable."
   [url base changes]
   (loop [tries 3]
     (let [{:keys [status retry-after body] :as response}
@@ -130,49 +131,52 @@
         (:check body)
 
         :else
-        (select-keys response [:status :body :unreachable])))))
+        (select-keys response [:status :unreachable])))))
+
+(defn result-texts
+  "The `results` of a check that have the `severity`, as texts: the resource
+  that each is about, and what its rule says."
+  [results severity]
+  (for [{:keys [focus-node message] :as result} results
+        :when (= severity (:severity result))]
+    (str (or (prefix/kw->qname focus-node) (str focus-node))
+         ": "
+         (if (set? message)
+           (str/join " / " (sort (map str message)))
+           (str message)))))
 
 (defn check-problems
   "What in the `answer` of a check stops its changes from being merged, as
   texts: a change that can't be made, a broken rule, or a site that gave
   no answer. A rule that only warns stops nothing."
   [{:keys [error change results refused status unreachable] :as answer}]
-  (let [text #(if (set? %) (str/join " / " (sort (map str %))) (str %))]
-    (cond
-      error [(str error (when change (str ": " (pr-str change))))]
-      refused [(str "The site refused the check: " (name refused))]
-      unreachable [(str "The site gave no answer: " unreachable)]
-      status [(str "The site answered with the status " status)]
-      :else (for [{:keys [severity focus-node message]} results
-                  :when (= severity :sh/Violation)]
-              (str (if (keyword? focus-node)
-                     (prefix/kw->qname focus-node)
-                     (str focus-node))
-                   ": " (text message))))))
+  (cond
+    error [(str error (when change (str ": " (pr-str change))))]
+    refused [(str "The site refused the check: " (name refused))]
+    unreachable [(str "The site gave no answer: " unreachable)]
+    status [(str "The site answered with the status " status)]
+    :else (result-texts results :sh/Violation)))
 
 (defn proposal
   "What the name of the change `file` and the check of the site at `url`
   say about merging the file into the directory `dir`, on top of the
-  changes that are merged there: a map of the :problems that stop it, as
-  texts, and the numbers of its :changes, of the :merged changes before
-  them and of the :warnings."
+  changes that are merged there, as texts: a map of the :problems that stop
+  it, and of the :warnings of the rules that only warn."
   [dir file url]
   (let [others  (remove #(= (.getName ^File %) (.getName (io/file file)))
                         (change-files dir))
         base    (into [] (mapcat file-changes) others)
-        changes (:changes (change/read-file (try
-                                              (slurp file)
-                                              (catch Exception _))))
+        ;; a file that isn't there is no change file either
+        changes (try
+                  (file-changes file)
+                  (catch Exception _))
         answer  (when changes
                   (ask url base changes))]
     {:problems (concat (name-problems dir file)
                        (if answer
                          (check-problems answer)
                          ["The file isn't a change file."]))
-     :changes  (count changes)
-     :merged   (count base)
-     :warnings (count (filter #(= (:severity %) :sh/Warning)
-                              (:results answer)))}))
+     :warnings (result-texts (:results answer) :sh/Warning)}))
 
 (defn job
   "Call `f`, and when it throws, print why as an error of a GitHub workflow
@@ -186,42 +190,33 @@
       (System/exit 1))))
 
 (defn check
-  "Check the change :file that is proposed for the directory :dir (see
-  proposal), with the check of the site at :url. Prints what stops it from
-  being merged, as errors of a GitHub workflow.
+  "Check the change :file that is proposed for changes/ (see proposal), and
+  print what the check says as notes of a GitHub workflow: a warning for
+  each rule that only warns, and an error for each thing that stops the
+  file from being merged.
 
-  Without a :url, the site is the one that the environment variable
-  CHECK_URL names, which a run on your own computer sets, or else
-  wordnet.dk."
-  [{:keys [file dir url]
-    :or   {dir "changes"
-           url (or (System/getenv "CHECK_URL")
-                   "https://wordnet.dk/dannet/edit/check")}}]
+  The site that checks is the one that the environment variable CHECK_URL
+  names, which a run on your own computer sets, or else wordnet.dk."
+  [{:keys [file]}]
   (job
     #(let [file (str file)
-           {:keys [problems changes merged warnings]}
-           (proposal (str dir) file url)]
-       (println (str "Changes: " changes ". Merged before them: " merged
-                     ". Warnings: " warnings "."))
-       (doseq [problem problems]
-         (println (str "::error file=" file "::" problem)))
+           url  (or (System/getenv "CHECK_URL")
+                    "https://wordnet.dk/dannet/edit/check")
+           {:keys [problems warnings]} (proposal "changes" file url)]
+       (doseq [[kind texts] [["warning" warnings] ["error" problems]]
+               text         texts]
+         (println (str "::" kind " file=" file "::" text)))
        (when (seq problems)
          (System/exit 1)))))
 
 (defn accept
-  "Give the change files in the directory :dir that are merged their
-  permanent IDs (see accept-files!), with the files of earlier releases in
-  the directory :kept, and print the files that were rewritten."
-  [{:keys [dir kept]
-    :or   {dir  "changes"
-           kept "released"}}]
-  (job #(doseq [file (accept-files! (str dir) (str kept))]
-          (println "Accepted" (str file)))))
-
-(defn merge-file
-  "Write every change of the directory :dir as the one file :out, which an
-  editor and a check start from."
-  [{:keys [dir out]
-    :or   {dir "changes"
-           out "merged.edn"}}]
-  (job #(spit (str out) (str (change/file-text (merged (str dir))) "\n"))))
+  "Accept the change files that are merged, as the job of a merge does:
+  give those in changes/ their permanent IDs, with the files of earlier
+  releases in released/ (see accept-files!), and write every change as
+  merged.edn, which an editor and a check start from."
+  [_]
+  (job
+    #(do
+       (doseq [file (accept-files! "changes" "released")]
+         (println "Accepted" (str file)))
+       (spit "merged.edn" (str (change/file-text (merged "changes")) "\n")))))

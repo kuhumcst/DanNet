@@ -362,20 +362,27 @@ dn:entry-2 a ontolex:LexicalEntry ;
                           [{:retract #{[:dn/entry-1 :rdfs/label "hund"]}}]
                           [{:add #{[:dn/entry-1 :ontolex/sense :dn/sense-2]}}]))
             "a rule that the base breaks isn't held against the changes")
-        (is (= onwards (:change (shapes/check-changes g [onwards] [])))
-            "a check names a change of the base that can't be made")))
+        (is (= onwards
+               (try
+                 (shapes/validate-changes g [onwards] [])
+                 (catch clojure.lang.ExceptionInfo e
+                   (:change (ex-data e)))))
+            "a change of the base that can't be made is named too")))
     (testing "a conforming edit passes and the base graph is never mutated"
       (is (:conforms? (shapes/validate-changes
                         g [{:add #{[:dn/entry-1 :ontolex/sense :dn/sense-2]}}])))
       (is (:conforms? (shapes/validate-changes g [])))
       (is (= before (set (theo/triples dn))))))
-  (testing "a check says why a change can't be made, and doesn't throw"
+  (testing "what is thrown says why a change can't be made, and names it"
     (let [g (util/ttl->dataset (str prefixes "dn:entry-1 rdfs:label \"hund\" ."))
-          stale {:retract #{[:dn/entry-1 :rdfs/label "kat"]}}]
-      (is (= {:error  "The patterns of a change match 0 times, not exactly once"
-              :change stale}
-             (shapes/check-changes g [] [stale])))
-      (is (:conforms? (shapes/check-changes g [] [])))))
+          stale {:retract #{[:dn/entry-1 :rdfs/label "kat"]}}
+          e     (try
+                  (shapes/validate-changes g [stale])
+                  (catch clojure.lang.ExceptionInfo e
+                    e))]
+      (is (= "The patterns of a change match 0 times, not exactly once"
+             (ex-message e)))
+      (is (= stale (:change (ex-data e))))))
   (testing "a change only reaches the dn: graph"
     (let [g (util/ttl->dataset (str prefixes "dn:entry-1 rdfs:label \"hund\" ."))]
       (theo/transact! (theo/named-graph g "<https://example.com/other>")
@@ -823,11 +830,13 @@ dn:x dn:build \"1-2\" ; dns:build \"1-2\" ;
       (is (= ["https://wordnet.dk/dannet/data/build"]
              (shapes/undefined-predicates data schema))))))
 
-(deftest bad-files
-  (let [g     (util/ttl->dataset (str prefixes "dn:word-1 rdfs:label \"hund\" ."))
-        check #(shapes/check-changes g [] (:changes (change/read-file %)))]
-    (doseq [[what text] bad/malformed]
-      (is (:error (check text)) what))
-    (doseq [[what text] bad/odd
-            :let [answer (check text)]]
-      (is (or (:error answer) (contains? answer :conforms?)) what))))
+(deftest odd-changes
+  (let [g (util/ttl->dataset (str prefixes "dn:word-1 rdfs:label \"hund\" ."))]
+    ;; a route answers an ExceptionInfo, and anything else is its failure
+    (doseq [[what text] bad/odd]
+      (is (try
+            (map? (shapes/validate-changes
+                    g (:changes (change/read-file text))))
+            (catch clojure.lang.ExceptionInfo _
+              true))
+          what))))

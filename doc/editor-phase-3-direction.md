@@ -265,7 +265,7 @@ decided. The folder has:
 
 - **`changes/`** for the change files of the next release, and **`released/`**
   for those of earlier releases. Every accepted file stays in one of the two,
-  so the files say which IDs are taken, and the accept job needs no database.
+  so the files say which IDs are taken, and the merge job needs no database.
 - **A check of every pull request** (`check.yml`). It refuses a pull request
   that touches anything but one new file in `changes/`. It then posts the file
   to the check route of the site (piece 5), on top of the merged changes. A
@@ -355,11 +355,16 @@ This piece was built on 7 December 2026. A new entry keeps its temporary ID,
 such as `dn:new-synset-1`, in the browser and in a saved change file. The ID
 only means something inside its own file, so two files can both have it.
 
-A file is accepted as a change of the next release with `accept-change-file!`
-in `db/bootstrap.clj`. It gives each new entry the next number of its kind,
-e.g. `dn:synset-e12`, where the `e` keeps the numbers apart from the ones that
-come from DSL. The next number follows the highest one in the database and in
-the accepted files, so no count is kept that could get out of step with them.
+A file is accepted as a change of the next release when its pull request is
+merged (piece 6), with `accept-files!` in `change/repository.clj`. It gives
+each new entry the next number of its kind, e.g. `dn:synset-e12`, where the
+`e` keeps the numbers apart from the ones that come from DSL. The next number
+follows the highest one in the accepted files, of this release and of the
+earlier ones, so no count is kept that could get out of step with them.
+
+A temporary ID has one form: `new-`, the kind of entry and a number. Any other
+`dn:` ID that starts with `new-` is refused as a change of the wrong form,
+since the merge couldn't give it a permanent ID.
 
 The build still refuses a temporary ID, so it stops at a file that isn't
 accepted. The build and the check also refuse a change that makes an entry
@@ -522,7 +527,7 @@ server.
 
 - **Loading a change file.** A change that finds a blank node by a pattern
   has to be matched against the data, to learn which node it means. That is
-  the reverse of what submitting does. Piece 3 does it on the server, which
+  the reverse of what saving does. Piece 3 does it on the server, which
   matches the pattern against the stored graph as the check does.
 - **Two ways of applying a change.** The server matches a pattern against the
   whole stored graph. The browser would match it against the data of one page,

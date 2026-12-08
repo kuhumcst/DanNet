@@ -1,15 +1,12 @@
 (ns dk.cst.dannet.db.bootstrap-test
   "Tests for the changes that a release build makes."
-  (:require [clojure.java.io :as io]
-            [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [dk.cst.theophrastus :as theo]
             [dk.cst.dannet.change :as change]
             [dk.cst.dannet.db.bootstrap :as bootstrap]
             [dk.cst.dannet.prefix :as prefix]
             [dk.cst.dannet.test-util :as util])
   (:import [clojure.lang ExceptionInfo]
-           [java.nio.file Files]
-           [java.nio.file.attribute FileAttribute]
            [org.apache.jena.tdb2 TDB2Factory]))
 
 (def entry
@@ -60,32 +57,6 @@ dn:word-2 ontolex:sense dn:sense-2 .")
   [dataset]
   (set (map last (theo/triples (theo/named-graph dataset prefix/dn-graph)
                                [:dn/entry-1 :ontolex/sense '_]))))
-
-(deftest accepting-change-files
-  (doseq [dataset (datasets "
-@prefix ontolex: <http://www.w3.org/ns/lemon/ontolex#> .
-@prefix dn:      <https://wordnet.dk/dannet/data/> .
-dn:synset-e3 a ontolex:LexicalConcept .")]
-    (let [root     (.toFile (Files/createTempDirectory
-                              "accept" (make-array FileAttribute 0)))
-          dir      (io/file root "changes")
-          saved    (io/file root "saved.edn")
-          accepted (io/file dir "saved.edn")]
-      (try
-        (.mkdir dir)
-        (spit (io/file dir "earlier.edn")
-              "[{:add #{[:dn/synset-e5 :wn/hypernym :dn/sense-e1]}}]")
-        (spit saved (str "[{:add #{[:dn/new-synset-1 :wn/hypernym"
-                         " :dn/new-sense-1]}}]"))
-        (is (= accepted (bootstrap/accept-change-file! dataset saved dir)))
-        (is (= "[{:add #{[:dn/synset-e6 :wn/hypernym :dn/sense-e2]}}]"
-               (slurp accepted))
-            "the IDs count on from the data and the other change files")
-        (is (thrown? ExceptionInfo
-                     (bootstrap/accept-change-file! dataset saved dir))
-            "a change file is never overwritten")
-        (finally
-          (run! io/delete-file (reverse (file-seq root))))))))
 
 (deftest release-changes
   (is (empty? (mapcat change/problems (bootstrap/release-changes)))

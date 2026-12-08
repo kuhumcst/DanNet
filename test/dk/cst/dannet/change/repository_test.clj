@@ -39,10 +39,8 @@
                 {:add #{[:dn/word-1 :rdfs/comment "b"]}}]
                changes)
             "in the order of the file names")
-        (repository/merge-file {:dir dir :out (io/file dir "merged.txt")})
-        (is (= changes
-               (change/read-edn (slurp (io/file dir "merged.txt"))))
-            "and the one file has the same changes")))))
+        (is (= changes (change/try-read (change/file-text changes)))
+            "and their text as one file reads back as the same changes")))))
 
 (deftest accepted-files
   (with-dir {"changes/1.edn"
@@ -96,16 +94,18 @@
              "not a change file {"}
     (fn [dir]
       (let [asked   (atom [])
-            warning {:check {:results [{:severity :sh/Warning}]}}
+            warning {:check {:results [{:severity   :sh/Warning
+                                        :focus-node :dn/word-1
+                                        :message    "Should have a note."}]}}
             answers (atom [{:status 503 :retry-after 0}
                            {:status 200 :body warning}])
             site    (fn [url body]
-                      (swap! asked conj (change/read-edn body))
+                      (swap! asked conj (change/try-read body))
                       (let [[answer] @answers]
                         (swap! answers rest)
                         answer))]
         (with-redefs [repository/post site]
-          (is (= {:problems [] :changes 1 :merged 1 :warnings 1}
+          (is (= {:problems [] :warnings ["dn:word-1: Should have a note."]}
                  (repository/proposal
                    dir (io/file dir "2026-12-08T0900-new.edn") "a site"))
               "a file that only breaks a rule that warns")
@@ -158,14 +158,6 @@
                                   (repository/merged dir))
                 "a build says which file it can't read"))))
       (is (zero? @asked) "the site isn't asked about them")
-      ;; the site says what is wrong with a change, so the job only has to
-      ;; get the file there
-      (doseq [[what text] (merge bad/malformed bad/odd)]
-        (with-dir {file text}
-          (fn [dir]
-            (is (empty? (:problems (repository/proposal dir (io/file dir file)
-                                                        "a site")))
-                what))))
       (with-dir {}
         (fn [dir]
           (is (= ["The file isn't a change file."]

@@ -375,19 +375,6 @@
        {:conforms? (empty? results)
         :results   results}))))
 
-(defn check-changes
-  "What validate-changes says about the `changes` to the dn: graph of `db`
-  on top of the `base`, with its `deadline`, or a map of the :error and the
-  :change when one of them can't be made, in the base or in the changes."
-  ([db base changes]
-   (check-changes db base changes nil))
-  ([db base changes deadline]
-   (try
-     (validate-changes db base changes deadline)
-     (catch clojure.lang.ExceptionInfo e
-       {:error  (ex-message e)
-        :change (:change (ex-data e))}))))
-
 (def baseline-resource
   "schemas/internal/shapes-baseline.edn")
 

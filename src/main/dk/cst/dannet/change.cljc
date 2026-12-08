@@ -37,13 +37,27 @@
   (and (vector? x) (= 3 (count x)) (not-any? coll? x)))
 
 (defn temporary?
-  "Is `x` the temporary ID of a new entry, e.g. :dn/new-synset-1?"
+  "Is `x` the temporary ID of a new entry, e.g. :dn/new-synset-1? Any dn:
+  IRI that starts with new- is, so that none of them ends up in the data."
   [x]
   (cond
     (keyword? x) (and (= "dn" (namespace x))
                       (str/starts-with? (name x) "new-"))
     (string? x) (str/starts-with? x (str "<" prefix/dn-uri "new-"))
     :else false))
+
+(def temporary-name
+  "The name of a temporary ID as the source of a pattern: new-, the kind of
+  entry and a number, e.g. new-synset-1. It is the form that the editor
+  writes and that accept gives a permanent ID."
+  "new-([a-z]+)-(\\d+)")
+
+(defn- temporary-kind
+  "The kind of entry that the temporary ID `x` is of, e.g. \"synset\", or
+  nil when `x` isn't a keyword of the form of temporary-name."
+  [x]
+  (when (keyword? x)
+    (second (re-matches (re-pattern temporary-name) (name x)))))
 
 ;; TODO: the dn: graph also has blank nodes that nothing points to, mostly
 ;; owl:NegativePropertyAssertion nodes, and no change can reach them. To
@@ -109,6 +123,9 @@
                                   :not-an-object)]
                  :when         problem]
              {:problem problem :triple t})
+           (for [x     (distinct (concat unreference (apply concat triples)))
+                 :when (and (temporary? x) (not (temporary-kind x)))]
+             {:problem :not-a-temporary-id :id x})
            (for [t     patterns
                  :when (some term/blank-node? t)]
              {:problem :blank-node :triple t})
@@ -154,14 +171,6 @@
                             (map #(mapv named %))
                             xs))]))
           change)))
-
-(defn bind-variables
-  "The `change` with its ?variables replaced by their values in `solution`,
-  a map of variable to value as theo/q returns it, and with the :where left
-  out. A `solution` can map the label of a new node to a node in the same
-  way."
-  [change solution]
-  (rename (select-keys change [:add :retract]) solution))
 
 (defn- node-patterns
   "The patterns that find the blank node at `place` as `?node`: the :subject
@@ -320,25 +329,16 @@
               [[] (update-vals nodes :values)]
               (gather changes (some-fn new? temporary? removed?))))))
 
-(def readers
-  "The EDN tag readers for the literals in the text of a change."
-  {'rdf/langstring term/read-langstring
-   'rdf/literal    term/read-literal})
-
-(defn read-edn
-  "The value of the EDN `text` of a change file, or of an answer about one,
-  read with the tags of its literals (see readers)."
-  [text]
-  (edn/read-string {:readers readers} text))
-
 (defn try-read
-  "The value of the EDN `text` (see read-edn), or nil when it can't be read,
-  whatever it is. A text from outside comes from anyone, so reading one
-  never throws."
+  "The value of the EDN `text` of a change file, or of an answer about one,
+  read with the tags of its literals. Nil when it can't be read, whatever it
+  is: a text from outside comes from anyone, so reading one never throws."
   [text]
   (when (string? text)
     (try
-      (read-edn text)
+      (edn/read-string {:readers {'rdf/langstring term/read-langstring
+                                  'rdf/literal    term/read-literal}}
+                       text)
       (catch #?(:clj Exception :cljs :default) _)
       ;; brackets nested too deep for the reader
       #?(:clj (catch StackOverflowError _)))))
@@ -555,7 +555,7 @@
   function returns it, in the order of the temporary IDs. The e keeps the
   numbers apart from the ones that come from DSL."
   [text taken]
-  (let [re        #":dn/new-([a-z]+)-(\d+)"
+  (let [re        (re-pattern (str ":dn/" temporary-name))
         ids       (sort-by (fn [[_ kind n]] [kind (parse-long n)])
                            (distinct (re-seq re text)))
         permanent (into {}
@@ -591,11 +591,11 @@
   session has. A change that the work already has is left out, since an edit
   made twice is made once."
   [{:keys [changes nodes] :as work} {loaded :changes places :nodes}]
-  (let [kind   #(second (re-find #"^new-(.+)-\d+$" (name %)))
-        ids    (reduce (fn [ids id]
+  (let [ids    (reduce (fn [ids id]
                          (let [all (concat changes
                                            (map #(rename % ids) loaded))]
-                           (assoc ids id (temporary-id all (kind id)))))
+                           (assoc ids id (temporary-id all
+                                                       (temporary-kind id)))))
                        {}
                        (sort (filter (temporary-ids changes)
                                      (temporary-ids loaded))))

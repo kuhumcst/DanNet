@@ -11,16 +11,6 @@
   [& strs]
   (theo/parse-query (apply str strs) prefix/prefixes))
 
-(def accepted-entries
-  "Each ?entry whose ID has a number that it was given when its change file
-  was accepted, e.g. dn:synset-e12 (see dk.cst.dannet.change/accept)."
-  (sparql
-    "SELECT ?entry
-     WHERE {
-       ?entry rdf:type ?type .
-       FILTER regex(str(?entry), '-e[0-9]+$')
-     }"))
-
 (def inverse-properties
   "The ?inverse of each bound ?property, as the schemas declare it with
   owl:inverseOf in either direction."

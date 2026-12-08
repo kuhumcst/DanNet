@@ -59,7 +59,12 @@
    "a variable that no pattern binds"
    "[{:add #{[:dn/word-1 :rdfs/label ?x]}}]"
    "a blank node that nothing holds"
-   "[{:add #{[_x :rdfs/label \"x\"]}}]"})
+   "[{:add #{[_x :rdfs/label \"x\"]}}]"
+   "a temporary ID of no kind"
+   "[{:add #{[:dn/new-1 :rdfs/label \"x\"]}}]"
+   "a temporary ID as an IRI in angle brackets"
+   (str "[{:add #{[\"<https://wordnet.dk/dannet/data/new-synset-1>\""
+        " :rdfs/label \"x\"]}}]")})
 
 (def odd
   "Texts of change files whose changes have the right form, with values
@@ -88,8 +93,6 @@
    "[{:unreference #{\"<https://example.org/x>\"}}]"
    "a resource outside the data of DanNet"
    "[{:add #{[:wn/noun :rdfs/comment \"x\"]}}]"
-   "a temporary ID of no kind"
-   "[{:add #{[:dn/new-1 :rdfs/label \"x\"]}}]"
    "a temporary ID with a number past a long"
    (str "[{:add #{[:dn/new-synset-99999999999999999999 :rdf/type"
         " :ontolex/LexicalConcept]}}]")

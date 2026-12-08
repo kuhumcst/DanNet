@@ -58,13 +58,9 @@
   (is (nil? (session/text->work (pr-str (assoc work :version 0))))
       "a text of another version")
   (doseq [[what text] bad/not-change-files]
-    (is (nil? (session/text->work text)) what)
     (is (nil? (session/text->work
                 (str "{:version " session/version " :changes " text "}")))
         what))
-  (doseq [[what text] (merge bad/malformed bad/odd)]
-    (is (nil? (session/text->work text))
-        "a change file isn't stored work"))
   (doseq [stored [{:changes 5}
                   {:changes [5]}
                   {:changes [{:add 5}]}

@@ -121,16 +121,6 @@
     (is (= {:add #{} :retract #{}}
            (change/net [{:retract #{old-hypernym} :add #{old-hypernym}}])))))
 
-(deftest binding-variables
-  (is (= {:retract #{['_b1 :ontolex/writtenRep hund]}
-          :add     #{['_b1 :ontolex/writtenRep hunde]}}
-         (change/bind-variables
-           {:where   [[:dn/word-1 :ontolex/canonicalForm '?f]
-                      ['?f :ontolex/writtenRep hund]]
-            :retract #{['?f :ontolex/writtenRep hund]}
-            :add     #{['?f :ontolex/writtenRep hunde]}}
-           {'?f '_b1}))))
-
 (deftest checking-changes
   (let [problems #(set (map :problem (change/problems %)))]
     (is (= [] (change/problems
@@ -195,8 +185,12 @@
       (is (= :dn/new-sense-2 (change/temporary-id changes "sense")))
       (is (= :dn/new-synset-2 (change/temporary-id (take 1 changes) "synset")))
       (is (= :dn/new-word-1 (change/temporary-id changes "word"))))
-    (is (empty? (mapcat change/problems changes))
-        "a temporary ID is an IRI like any other")))
+    (is (empty? (change/problems (first changes)))
+        "a temporary ID is an IRI like any other")
+    (is (= [{:problem :not-a-temporary-id
+             :id      "<https://wordnet.dk/dannet/data/new-synset-2>"}]
+           (change/problems (second changes)))
+        "but only in the form that is given a permanent ID")))
 
 (deftest accepting
   (let [text (str "[;; a new synset\n"

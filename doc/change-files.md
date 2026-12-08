@@ -102,9 +102,11 @@ A change that adds the `rdf:type` of a resource without retracting one makes
 a new entry. It fails when the data already has the resource.
 
 In a file that you save from the editor, a new entry has a temporary ID such
-as `:dn/new-synset-1`. That ID only means something inside the file. The
-entry gets a permanent ID, e.g. `:dn/synset-e12`, when the file is accepted,
-and a release is never built from a file with a temporary ID.
+as `:dn/new-synset-1`: `new-`, the kind of entry and a number. That ID only
+means something inside the file. The entry gets a permanent ID, e.g.
+`:dn/synset-e12`, when the file is accepted, and a release is never built
+from a file with a temporary ID. Another `:dn/` ID that starts with `new-`
+is refused.
 
 ## A file that is wrong
 

@@ -20,8 +20,7 @@
             [dk.cst.dannet.web.ui.edit.changes :as changes]
             [dk.cst.dannet.web.ui.edit.row :as row]
             [dk.cst.dannet.web.ui.edit.session :as session])
-  (:import [java.io StringReader]
-           [java.util Random]))
+  (:import [java.util Random]))
 
 (def templates
   (:entries editable/rules))
@@ -542,7 +541,7 @@
         [:not-one-change x n])
       (when (not= net (change/net located))
         [[:other-triples]])
-      (when (not= located (db.change/read-changes (StringReader. text)))
+      (when (not= located (change/try-read text))
         [[:other-text]])
       ;; the change file loads as the same changes, and those give the same
       ;; work when their file is loaded

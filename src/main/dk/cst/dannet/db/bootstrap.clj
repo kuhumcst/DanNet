@@ -190,32 +190,6 @@
         (when ?shortLabel
           [?synset :dns/shortLabel ?shortLabel])))))
 
-(defn accept-change-file!
-  "Accept the change `file`, e.g. one that was saved from the editor: write
-  it to the change files in `dir` under its own name, with a permanent ID
-  for each new entry (see change/accept), and return the new file.
-
-  The IDs count on from the highest ones in the dn: graph of `dataset` and
-  in the change files that `dir` already has. A change file is never
-  overwritten, since other files can name its IDs."
-  ([dataset file]
-   (accept-change-file! dataset file "resources/changes"))
-  ([dataset file dir]
-   (let [target  (io/file dir (.getName (io/file file)))
-         entries (theo/q (theo/named-graph dataset prefix/dn-graph)
-                         op/accepted-entries)
-         others  (repository/change-files dir)
-         taken   (change/taken (apply str (pr-str entries) (map slurp others)))]
-     (when (.exists target)
-       (throw (ex-info "The release already has a change file of this name"
-                       {:file target})))
-     ;; throws on a file that isn't a change file, before anything is written
-     (repository/file-changes file)
-     ;; A clash with another branch can't be seen from here, so the IDs are
-     ;; checked when the changes are made (see db.change/resolve-change).
-     (spit target (change/accept (slurp file) taken))
-     target)))
-
 (defn release-changes
   "The changes of this release (see dk.cst.dannet.change), read from every
   change file in resources/changes in the order of the file names. The files

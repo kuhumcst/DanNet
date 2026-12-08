@@ -204,22 +204,15 @@
 (defonce executor
   (txn/executor 1 {:queue 4 :name "edit"}))
 
-(def refusal-status
-  "The status of the response when the work on a change file is :refused
-  (see limited)."
-  {:too-large 413
-   :busy      503
-   :failed    500})
-
 (defn limited
-  "The value of `f` called with the text of the body of the Ring `request`
-  (see endpoint/body-text) and a deadline, on the thread of the executor.
-  The deadline is the time, in milliseconds, at which time-limit is up.
+  "The value of `f` called with the change file in the body of the Ring
+  `request` and the time, in milliseconds, at which time-limit is up, on
+  the thread of the executor.
 
-  Returns a map of why the work was :refused when it wasn't done: :too-large
-  when the body holds more than change/max-file-bytes, and :busy when the
-  time is up or too many calls are waiting. A file comes from anyone, so
-  whatever else goes wrong is logged and :failed, and never thrown."
+  A file comes from anyone, so the work never throws. It returns a map of
+  the :error for a body that isn't a change file and for a change that
+  can't be made, with that :change. Work that isn't done is :refused as
+  :too-large, :busy or, with a line in the log, :failed."
   [request f]
   (let [text     (endpoint/body-text request change/max-file-bytes)
         deadline (+ (System/currentTimeMillis) time-limit)
@@ -230,9 +223,15 @@
     (if (= ::endpoint/too-large text)
       {:refused :too-large}
       (try
-        (txn/with-hard-timeout executor time-limit (f text deadline))
+        (txn/with-hard-timeout executor time-limit
+          (if-some [file (change/read-file text)]
+            (f file deadline)
+            {:error "Not a change file"}))
         (catch TimeoutException _
           {:refused :busy})
+        (catch clojure.lang.ExceptionInfo e
+          {:error  (ex-message e)
+           :change (:change (ex-data e))})
         (catch Exception e
           (failed e))
         (catch StackOverflowError e
@@ -243,7 +242,8 @@
   refusal when the answer says that the work was :refused."
   [ctx {:keys [refused] :as answer} content]
   (cond-> (assoc ctx :content content)
-    refused (assoc :response-status (refusal-status refused))))
+    refused (assoc :response-status
+                   ({:too-large 413 :busy 503 :failed 500} refused))))
 
 (def retry-after-ic
   "Tell a client that was refused as busy when to ask again: after the
@@ -257,26 +257,23 @@
 
 (def check-ic
   "What the editorial shapes say about the changes in the body of the
-  request, an EDN text as a change file has it (see shapes/check-changes).
-  The body can also be a map of the :changes and a :base of changes that
-  are made first and aren't checked, e.g. the ones merged since the release.
+  request, an EDN text as a change file has it (see
+  shapes/validate-changes). The body can also be a map of the :changes and
+  a :base of changes that are made first and aren't checked, e.g. the ones
+  merged since the release.
 
   A change can break a rule of a resource that it doesn't name, e.g. one
   that refers to a removed resource. So the labels of the first hundred
   resources that the results are about come with them, as :entities. The
-  work is limited (see limited), and a text that isn't a change file is
-  answered with an :error."
+  work is limited, and a file that is refused has an :error (see limited)."
   {:name  ::check
    :enter (fn [{:keys [request] :as ctx}]
             (let [{:keys [dataset inference]} @instance/db
                   check (limited
                           request
-                          (fn [text deadline]
-                            (if-let [{:keys [base changes]}
-                                     (change/read-file text)]
-                              (shapes/check-changes dataset base changes
-                                                    deadline)
-                              {:error "Not a change file"})))
+                          (fn [{:keys [base changes] :as file} deadline]
+                            (shapes/validate-changes dataset base changes
+                                                     deadline)))
                   about (into #{}
                               (comp (keep :focus-node)
                                     (filter keyword?)
@@ -292,34 +289,26 @@
   the pending :work of an editor (see db.change/pending), with the labels of
   their resources as :entities.
 
-  A file with a change that can't be made to the data is answered with the
-  :error and the :change, as the check answers. A text that isn't a change
-  file only has the :error. The work is limited (see limited)."
+  The work is limited, and a file that is refused has an :error, as the
+  check answers (see limited)."
   {:name  ::load
    :enter (fn [{:keys [request] :as ctx}]
             (let [{:keys [dataset inference]} @instance/db
                   g      (theo/named-graph dataset prefix/dn-graph)
                   answer (limited
                            request
-                           (fn [text _]
-                             (if-let [{:keys [changes]}
-                                      (change/read-file text)]
-                               (try
-                                 (let [{:keys [changes nodes] :as work}
-                                       (db.change/pending g changes)]
-                                   {:work     work
-                                    ;; a change to a blank node doesn't name
-                                    ;; what holds it
-                                    :entities (q/resource-labels
-                                                inference
-                                                (into (change/resources changes)
-                                                      (mapcat (juxt :subject
-                                                                    :property))
-                                                      (vals nodes)))})
-                                 (catch clojure.lang.ExceptionInfo e
-                                   {:error  (ex-message e)
-                                    :change (:change (ex-data e))}))
-                               {:error "Not a change file"})))]
+                           (fn [file _]
+                             (let [{:keys [changes nodes] :as work}
+                                   (db.change/pending g (:changes file))]
+                               {:work     work
+                                ;; a change to a blank node doesn't name
+                                ;; what holds it
+                                :entities (q/resource-labels
+                                            inference
+                                            (into (change/resources changes)
+                                                  (mapcat (juxt :subject
+                                                                :property))
+                                                  (vals nodes)))})))]
               (answered ctx answer answer)))})
 
 (def check-route

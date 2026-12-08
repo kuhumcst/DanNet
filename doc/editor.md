@@ -12,7 +12,7 @@ by setting the `edit-mode` cookie. The button, the cookie and the routes
 under `/dannet/edit/` (see [web.edit](/src/main/dk/cst/dannet/web/edit.clj))
 only work in a development build. The one exception is the check of a
 change file, which the site has in production too (see "Checking and
-submitting").
+saving").
 
 In edit mode, an entry page shows each of its sections as a table. A row
 with a value that you can edit shows its values as fields. Every other row is
@@ -165,7 +165,7 @@ has a gap for its word and a gap for its synset. In a row with a template,
 the add button opens a dialog where you find or make the entry that fills
 the gap. A new entry has a temporary ID such as `dn:new-sense-1`, and gets
 a permanent one when its change file is accepted (see "Checking and
-submitting").
+saving").
 
 The server has no page for a new entry. The browser makes the page from the
 pending changes, and only fetches the constraints of the entry's class from
@@ -190,7 +190,7 @@ entry when the change is applied.
 The code uses one verb for each case: a change retracts a triple, you remove
 an entry of the data, and you discard a new entry.
 
-## Checking and submitting
+## Checking and saving
 
 The changes page lists the pending changes by resource (see
 [ui.edit.changes](/src/main/dk/cst/dannet/web/ui/edit/changes.cljc)). The
@@ -237,7 +237,7 @@ difference.
 Blank nodes need a step of their own, since their labels don't last from one
 release to the next. A pending change names a blank node by its label on the
 page, and the session keeps the place of the node under `:nodes`. When you
-check or submit the changes, `submission` in change swaps each label for a
+check or save the changes, `submission` in change swaps each label for a
 pattern that finds the node:
 
 ```clojure
@@ -246,25 +246,22 @@ pattern that finds the node:
   :add     #{[?node :ontolex/writtenRep #rdf/langstring ["hunde" "da"]]}}]
 ```
 
-The submit button only shows this text for now, since nothing receives a
-submitted change yet. The link below it saves the same text as a change
-file, named after the time that it is saved at.
+The link "Gem som fil" saves this text as a change file, named after the
+time that it is saved at. Nothing takes a change from the editor directly
+yet, so a file is how a change leaves it.
 
-A saved file becomes a change of the next release when you accept it with
-`accept-change-file!` in
-[db.bootstrap](/src/main/dk/cst/dannet/db/bootstrap.clj):
+A saved file becomes a change of the next release when its pull request is
+merged in the dataset repository. The merge job there calls `accept-files!`
+in [change.repository](/src/main/dk/cst/dannet/change/repository.clj), which
+gives each new entry a permanent ID, e.g. `dn:synset-e12` in place of
+`dn:new-synset-1`. A temporary ID only means something inside its own file,
+so two files can both have `dn:new-synset-1`. The next number of each kind
+follows the highest one in the accepted files, of this release and of the
+earlier ones, so no count is kept anywhere.
 
-```clojure
-(accept-change-file! (:dataset @instance/db)
-                     "/Users/you/Downloads/2026-12-07T1015-changes.edn")
-```
-
-This writes the file to `resources/changes/` with a permanent ID for each
-new entry, e.g. `dn:synset-e12` in place of `dn:new-synset-1`. A temporary ID
-only means something inside its own file, so two files can both have
-`dn:new-synset-1`. The next number of each kind follows the highest one in
-the database and in the change files that are there already, so no count is
-kept anywhere.
+The release build still reads `resources/changes/`. Until it takes its
+changes from the dataset repository, an accepted file is copied there by
+hand.
 
 The next build of the database, e.g. when the site starts again, stops at a
 file with a temporary ID. It also stops at a change that makes an entry whose

@@ -9,10 +9,9 @@
   has one button in the same way.
 
   A check asks the server what the shapes say about the changes, and each
-  result is shown with the resource or the row that it is about. Nothing takes
-  a submitted change yet, so submitting shows the text that would be sent.
-  The same text can be saved as a change file, and a change file can be
-  loaded, which adds its changes to the list."
+  result is shown with the resource or the row that it is about. The changes
+  can be saved as a change file, and a change file can be loaded, which adds
+  its changes to the list."
   (:require [clojure.string :as str]
             [rum.core :as rum]
             [dk.cst.dannet.change :as change]
@@ -467,6 +466,14 @@
                       (session/update-changes! change/without-triples about?))}
        (i18n/da-en languages "Fjern ændringerne" "Remove the changes")]]]))
 
+(defn busy-summary
+  "What a reader with `languages` is told when the server had no time for
+  the work."
+  [languages]
+  (i18n/da-en languages
+    "Serveren har travlt. Prøv igen om lidt."
+    "The server is busy. Try again in a moment."))
+
 (defn- check-summary
   "What the `check` of the pending changes is doing or said, in a few words
   for a reader with `languages`, or nil before the first check."
@@ -483,9 +490,7 @@
       (i18n/da-en languages
         "Ændringerne kunne ikke tjekkes."
         "The changes couldn't be checked.")
-      (= refused :busy) (i18n/da-en languages
-                          "Serveren har travlt. Prøv igen om lidt."
-                          "The server is busy. Try again in a moment.")
+      (= refused :busy) (busy-summary languages)
       (= refused :too-large) (i18n/da-en languages
                                "Ændringerne fylder for meget til ét tjek."
                                "The changes are too large for one check.")
@@ -584,23 +589,19 @@
       (i18n/da-en languages
         (str file " fylder mere end " mb " MB og kan ikke indlæses.")
         (str file " is larger than " mb " MB and can't be loaded.")))
-    (= refused :busy) (i18n/da-en languages
-                        "Serveren har travlt. Prøv igen om lidt."
-                        "The server is busy. Try again in a moment.")
+    (= refused :busy) (busy-summary languages)
     (or failed? refused) (i18n/da-en languages
                            (str file " kunne ikke indlæses.")
                            (str file " couldn't be loaded."))))
 
 (rum/defcs controls < (rum/local nil ::outcome)
   "The controls that act on all the pending changes, on a page with `opts`,
-  in one grid: the buttons that check the changes and submit them, the link
-  that saves them as a change file, and the field that loads one. Without
-  `changes?` only the field is there.
+  in one grid: the button that checks the changes, the link that saves them
+  as a change file (see change/submission), and the field that loads one.
+  Without `changes?` only the field is there.
 
   One status below the grid says what the last of them did, until the
-  changes change. Nothing takes a submitted change yet, so that button
-  shows the text that would be submitted, which is also the text of the
-  file (see change/submission)."
+  changes change."
   [state {:keys [languages changes nodes check] :as opts} changes?]
   (let [outcome (::outcome state)
         did!    (fn [m]
@@ -628,11 +629,6 @@
           (i18n/da-en languages
             "Tjek for fejl"
             "Check for errors")]
-         [:button {:type     "button"
-                   :on-click #(did! {:action :submit})}
-          (i18n/da-en languages
-            "Indsend til godkendelse"
-            "Submit for approval")]
          ;; the file is named when it is saved
          [:a {:href     (str "data:application/edn;charset=utf-8,"
                              #?(:cljs (js/encodeURIComponent
@@ -669,18 +665,11 @@
      [:p {:role "status"}
       (case action
         :check (check-summary languages check)
-        :submit (i18n/da-en languages
-                  (str "Ændringer kan ikke indsendes endnu. Dette ville "
-                       "blive indsendt:")
-                  (str "Changes can't be submitted yet. This would be "
-                       "submitted:"))
         :load (load-summary languages said)
         nil)]
      ;; the server says why in English
      (when change
-       (error/message :error [:span {:lang "en"} error] (pr-str change)))
-     (when (= action :submit)
-       [:pre [:code (change/submission changes nodes)]])]))
+       (error/message :error [:span {:lang "en"} error] (pr-str change)))]))
 
 (rum/defc problem-summary
   "What the check said about resources that no change is made to, on a page

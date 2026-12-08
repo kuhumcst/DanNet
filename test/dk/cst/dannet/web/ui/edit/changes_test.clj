@@ -8,13 +8,11 @@
             [dk.cst.theophrastus :as theo]
             [dk.cst.dannet.bad-files :as bad]
             [dk.cst.dannet.change :as change]
-            [dk.cst.dannet.db.change :as db.change]
             [dk.cst.dannet.db.shapes :as shapes]
             [dk.cst.dannet.prefix :as prefix]
             [dk.cst.dannet.test-util :as util]
             [dk.cst.dannet.web.ui.edit.changes :as changes]
-            [dk.cst.dannet.web.ui.edit.session :as session])
-  (:import [java.io StringReader]))
+            [dk.cst.dannet.web.ui.edit.session :as session]))
 
 (def ^:private hund #rdf/langstring ["hund" "da"])
 (def ^:private hunde #rdf/langstring ["hunde" "da"])
@@ -184,7 +182,7 @@ dn:word-1 ontolex:canonicalForm [ ontolex:writtenRep \"hund\"@da ] .")
                                     [form :ontolex/writtenRep hunde])
                     (change/add [:dn/word-1 :wn/partOfSpeech :wn/noun]))
         text    (change/submission pending nodes)
-        read    (db.change/read-changes (StringReader. text))]
+        read    (change/try-read text)]
     (is (= (change/locate-nodes pending nodes) read)
         "the text reads back as the changes with their blank nodes located")
     (is (= (str "[{:where   [[:dn/word-1 :ontolex/canonicalForm ?node]]\n"
@@ -215,7 +213,7 @@ dn:word-1 ontolex:canonicalForm [ ontolex:writtenRep \"hund\"@da ] .")
              text)
           "a new blank node is one change, and a removed one another")
       (is (= (change/locate-nodes pending nodes)
-             (db.change/read-changes (StringReader. text)))))
+             (change/try-read text))))
     (is (= (str "[{:add #{[:dn/new-sense-1 :rdf/type :ontolex/LexicalSense]"
                 " [:dn/new-sense-1 :rdfs/label"
                 " #rdf/langstring [\"hund\" \"da\"]]"
