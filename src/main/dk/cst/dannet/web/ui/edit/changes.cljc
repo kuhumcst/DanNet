@@ -10,7 +10,9 @@
 
   A check asks the server what the shapes say about the changes, and each
   result is shown with the resource or the row that it is about. Nothing takes
-  a submitted change yet, so submitting shows the text that would be sent."
+  a submitted change yet, so submitting shows the text that would be sent.
+  The same text can be saved as a change file, and a change file can be
+  loaded, which adds its changes to the list."
   (:require [clojure.string :as str]
             [rum.core :as rum]
             [dk.cst.dannet.change :as change]
@@ -530,6 +532,92 @@
      (when @submitted?
        [:pre [:code (change/submission changes nodes)]])]))
 
+(defn load-file!
+  "Add the changes of the change `file` to the pending changes, on a page
+  with `opts`. The server reads the file as pending work (see
+  dk.cst.dannet.db.change/pending).
+
+  `answer!` gets what came of it: the number of changes that were :loaded,
+  the :error and the :change that the server answered, or :failed? when it
+  didn't answer. A change that was pending already doesn't count."
+  [opts file answer!]
+  #?(:cljs
+     (-> (.text file)
+         (.then #(app/fetch! prefix/load-path
+                             {:method :post :content-type :edn :body %}))
+         (.then (fn [response]
+                  (let [{:keys [work entities error] :as content}
+                        (get-in response [:body :data])]
+                    (app/clear-current-fetch prefix/load-path)
+                    (cond
+                      work (let [n      #(count (:changes @app/session))
+                                 before (n)]
+                             (session/remember-labels!
+                               (entry-field/entity-labels opts entities))
+                             (session/add-file! work)
+                             (answer! {:loaded (- (n) before)}))
+                      error (answer! (select-keys content [:error :change]))
+                      :else (answer! {:failed? true})))))
+         (.catch #(answer! {:failed? true})))))
+
+(defn- load-summary
+  "What came of the last change file that was loaded, the `answer` of
+  load-file! with the :file name, in a few words for a reader with
+  `languages`. Nil before the first file."
+  [languages {:keys [file loading? loaded error change failed?] :as answer}]
+  (cond
+    loading? (i18n/da-en languages
+               "Indlæser filen …"
+               "Loading the file …")
+    loaded (i18n/da-en languages
+             (str loaded (if (= loaded 1) " ændring" " ændringer")
+                  " er indlæst fra " file ".")
+             (str loaded (if (= loaded 1) " change was" " changes were")
+                  " loaded from " file "."))
+    change (i18n/da-en languages
+             (str "En ændring i " file " kan ikke udføres på de nuværende "
+                  "data, så intet er indlæst.")
+             (str "A change in " file " can't be made to the data as it "
+                  "is, so nothing was loaded."))
+    error (i18n/da-en languages
+            (str file " er ikke en ændringsfil.")
+            (str file " isn't a change file."))
+    failed? (i18n/da-en languages
+              (str file " kunne ikke indlæses.")
+              (str file " couldn't be loaded."))))
+
+(rum/defcs load-control < (rum/local nil ::answer)
+  "The field that takes a change file and adds its changes to the pending
+  ones, on a page with `opts`, and what came of the last file. A change that
+  can't be made is shown as the server read it, and nothing of its file is
+  added."
+  [state {:keys [languages] :as opts}]
+  (let [answer (::answer state)
+        {:keys [error change]} @answer]
+    [:div.changes-load
+     [:label {:for "change-file"}
+      (i18n/da-en languages
+        "Indlæs ændringer fra en fil"
+        "Load changes from a file")]
+     [:input#change-file
+      {:type      "file"
+       :accept    ".edn"
+       :on-change #?(:clj  nil
+                     :cljs (fn [e]
+                             (let [input (.-target e)]
+                               (when-let [file (aget (.-files input) 0)]
+                                 (let [named #(assoc % :file (.-name file))]
+                                   (reset! answer (named {:loading? true}))
+                                   (load-file! opts file
+                                               #(reset! answer (named %))))
+                                 ;; so that the same file can be chosen again
+                                 (set! (.-value input) "")))))}]
+     [:p {:role "status"}
+      (load-summary languages @answer)]
+     ;; the server says why in English
+     (when change
+       (error/message :error [:span {:lang "en"} error] (pr-str change)))]))
+
 (rum/defc problem-summary
   "What the check said about resources that no change is made to, on a page
   with `opts`, when they are too many to list: each message of the
@@ -615,7 +703,8 @@
           (for [resource (keys others)]
             (rum/with-key (section opts resource nil) (str resource)))
           (problem-summary opts (mapcat val others)))
-        (submit-control opts)])]))
+        (submit-control opts)])
+     (load-control opts)]))
 
 (rum/defc page
   "The page of the pending changes of an editor, with `opts`. The changes

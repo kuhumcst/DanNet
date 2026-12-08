@@ -231,6 +231,52 @@
                        ['_form :rdf/type :ontolex/Form]}}))
       "not an entry that changes its type, and not a blank node"))
 
+(deftest renaming
+  (is (= {:where       [[:dn/new-word-2 :ontolex/canonicalForm '?f]]
+          :retract     #{['?f :ontolex/writtenRep hund]}
+          :add         #{[:dn/new-word-2 :ontolex/otherForm '_new3]}
+          :unreference #{:dn/new-word-2}}
+         (change/rename {:where       [[:dn/new-word-1 :ontolex/canonicalForm
+                                        '?f]]
+                         :retract     #{['?f :ontolex/writtenRep hund]}
+                         :add         #{[:dn/new-word-1 :ontolex/otherForm
+                                         '_new1]}
+                         :unreference #{:dn/new-word-1}}
+                        {:dn/new-word-1 :dn/new-word-2
+                         '_new1         '_new3}))
+      "in the triples under each key, and in what the change unreferences"))
+
+(deftest files-after-pending-work
+  (let [place (fn [s]
+                {:subject s :property :ontolex/otherForm :new? true})
+        work  {:changes [{:add #{[:dn/new-word-1 :rdf/type :ontolex/Word]
+                                 [:dn/new-word-1 :ontolex/otherForm '_new1]}}]
+               :nodes   {'_new1 (place :dn/new-word-1)}}
+        file  {:changes [{:add #{[:dn/new-word-1 :rdf/type :ontolex/Word]
+                                 [:dn/new-word-1 :ontolex/otherForm '_new1]
+                                 [:dn/new-word-3 :rdf/type :ontolex/Word]}}
+                         {:add #{[:dn/word-1 :ontolex/sense :dn/new-word-1]}}]
+               :nodes   {'_new1 (place :dn/new-word-1)}}]
+    (is (= file (change/with-file {:changes [] :nodes {}} file))
+        "a file stays as it is when there is no work")
+    (is (= {:changes [(first (:changes work))
+                      {:add #{[:dn/new-word-2 :rdf/type :ontolex/Word]
+                              [:dn/new-word-2 :ontolex/otherForm '_new2]
+                              [:dn/new-word-3 :rdf/type :ontolex/Word]}}
+                      {:add #{[:dn/word-1 :ontolex/sense :dn/new-word-2]}}]
+            :nodes   {'_new1 (place :dn/new-word-1)
+                      '_new2 (place :dn/new-word-2)}}
+           (change/with-file work file))
+        "a new thing of the file gets another name when the work has its
+        name, also where another change or a place names it")
+    (let [plain {:changes [{:add #{[:dn/word-1 :rdfs/comment "x"]}}]
+                 :nodes   {}}]
+      (is (= plain (change/with-file plain plain))
+          "a change that the work has is made once"))
+    (is (= '{_new2 _new1, _new10 _new2}
+           (change/relabelled {} '[_new10 _new2]))
+        "new nodes keep their order")))
+
 (deftest new-nodes
   (let [link   [:dn/word-1 :ontolex/otherForm '_new1]
         change {:add #{link ['_new1 :ontolex/writtenRep hunde]}}]

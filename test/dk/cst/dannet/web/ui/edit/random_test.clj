@@ -9,11 +9,13 @@
   names its seed and the edits that led to it."
   (:require [clojure.set :as set]
             [clojure.test :refer [deftest is]]
+            [dk.cst.theophrastus :as theo]
             [dk.cst.theophrastus.term :as term]
             [dk.cst.dannet.change :as change]
             [dk.cst.dannet.db.change :as db.change]
             [dk.cst.dannet.editable :as editable]
             [dk.cst.dannet.entry :as entry]
+            [dk.cst.dannet.test-util :as util]
             [dk.cst.dannet.web.i18n :as i18n]
             [dk.cst.dannet.web.ui.edit.changes :as changes]
             [dk.cst.dannet.web.ui.edit.row :as row]
@@ -74,6 +76,11 @@
                            [x :ontolex/lexicalizedSense id]]]
            t)
          [relation])))
+
+(def graph
+  "A db of the data, as the server has it when it reads a change file."
+  (doto (util/ttl->db "")
+    (theo/transact! (vec data))))
 
 (defn- removal
   "The change that removes the entry `id` of the data with the senses that
@@ -408,6 +415,24 @@
               triple))]
     (mapcat (comp triples :rows) (changes/sections changes nodes))))
 
+(defn- nameless
+  "The `changes` with every blank node under one label. A change file that
+  is loaded gives its new nodes labels of its own."
+  [changes]
+  (let [labels (into #{}
+                     (comp (mapcat (juxt :add :retract))
+                           cat
+                           cat
+                           (filter term/blank-node?))
+                     changes)]
+    (map #(change/rename % (zipmap labels (repeat '_node))) changes)))
+
+(defn- file
+  "The pending work that the server reads from the change file of the
+  `changes` (see db.change/pending)."
+  [changes nodes]
+  (db.change/pending graph (change/locate-nodes changes nodes)))
+
 (defn- problems
   "What is wrong with the `state` after an edit, as vectors of a keyword
   and what it is about. Empty when nothing is."
@@ -519,6 +544,18 @@
         [[:other-triples]])
       (when (not= located (db.change/read-changes (StringReader. text)))
         [[:other-text]])
+      ;; the change file loads as the same changes, and those give the same
+      ;; work when their file is loaded
+      (try
+        (let [{:keys [changes nodes] :as loaded} (file changes nodes)]
+          (concat
+            (when (not= (nameless located)
+                        (nameless (change/locate-nodes changes nodes)))
+              [[:other-loaded-changes]])
+            (when (not= loaded (file changes nodes))
+              [[:other-loaded-work]])))
+        (catch clojure.lang.ExceptionInfo e
+          [[:not-loaded (ex-message e)]]))
       ;; the browser's storage gives the pending work back as it was
       (let [work (session/work state)]
         (when-let [text (session/work->text work)]
@@ -547,6 +584,46 @@
   (is (empty? (keep #(walk % 40) (range 60)))
       "no mix of additions and removals leaves half an entry, takes too much
       away or gives changes that can't be submitted"))
+
+(defn- work-after
+  "The pending work that `n` random edits from the `seed` leave."
+  [seed n]
+  (let [rng (Random. seed)]
+    (reduce (fn [state _]
+              (if-let [[_ state'] ((pick rng edits) state rng)]
+                (dissoc state' :left :restored)
+                state))
+            {:changes [] :nodes {}}
+            (range n))))
+
+(deftest loaded-files
+  (doseq [seed (range 40)]
+    (let [work    (work-after seed 30)
+          other   (work-after (+ 1000 seed) 30)
+          loaded  (file (:changes other) (:nodes other))
+          {:keys [changes nodes]} (change/with-file work loaded)
+          added   (subvec changes (count (:changes work)))
+          names   (fn [changes]
+                   (into (change/temporary-ids changes)
+                         (new-nodes changes nodes)))
+          ;; with one name for every new entry and every blank node
+          unnamed (fn [changes]
+                    (let [ids (zipmap (change/temporary-ids changes)
+                                      (repeat :id))]
+                      (nameless (map #(change/rename % ids) changes))))]
+      (is (= (:changes work) (subvec changes 0 (count (:changes work))))
+          (str "seed " seed ": the work stays as it is"))
+      (is (empty? (set/intersection (names (:changes work)) (names added)))
+          (str "seed " seed ": no new thing of the file has a name that the"
+               " work has"))
+      (is (= (unnamed (remove #(and (empty? (names [%]))
+                                    (some #{%} (:changes work)))
+                              (:changes loaded)))
+             (unnamed added))
+          (str "seed " seed ": the changes of the file only differ in names,"
+               " and one without a new thing that the work has is left out"))
+      (is (empty? (mapcat change/problems (change/locate-nodes changes nodes)))
+          (str "seed " seed ": the work can be submitted with the file")))))
 
 (deftest faults
   (let [rng   (Random. 1)

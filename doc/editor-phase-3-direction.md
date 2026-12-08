@@ -170,11 +170,30 @@ files in `resources/changes/` sorted by name (`change-files` in
 
 ### 3. A change file can be loaded into the editor
 
-This is the largest of the first pieces. In a file, a change finds a blank node
-by a pattern. The editor instead remembers where the node is on a page, and no
-code turns the first into the second (see "Possible challenges"). A new
-entry in the file also has to get a temporary ID that the pending changes
-don't have, since its ID only means something inside the file (piece 9).
+This piece was built on 8 December 2026. A field on the page of the changes
+takes a change file and adds its changes after the pending ones.
+
+In a file, a change finds a blank node by a pattern, and the editor names the
+node by its label on a page. The server turns the first into the second
+(`pending` in `db/change.clj`, behind the route `/dannet/edit/load`), since
+it already matches patterns for the check and the build. The browser doesn't
+match anything against a page, which was the plan at first. A file that is
+loaded and saved again has the same text.
+
+A new entry in the file gets another temporary ID when the pending changes
+have its ID, since an ID only means something inside its file (piece 9). A
+change that is pending already is left out. A file with a change that can't
+be made to the data isn't loaded.
+
+Three things are left:
+
+- **The route is only there in development,** like the editor's other routes
+  (piece 10). In production it needs the guard of the check (piece 5).
+- **A file is read against the release.** Once the editor works from the
+  snapshot, the route has to take the merged changes as a base, as the check
+  does (piece 8).
+- **A new entry of a file comes in again when the file is loaded twice,**
+  under another ID, since nothing says that the two are the same entry.
 
 ### 4. The check takes merged changes as a base
 
@@ -250,7 +269,8 @@ A change is then made and checked against the same data as its pull request.
 - **Apply the merged changes to the data of each page,** before the pending
   changes. A page's data already holds what a change needs: the values of the
   entity, and each of its blank nodes with its own values.
-- **Send the merged changes with each check,** as the base of piece 4.
+- **Send the merged changes with each check,** as the base of piece 4, and
+  with each file that is loaded (piece 3).
 - **Write the base into a saved file:** the release, and the last merged change
   file that the changes were made on. A file that is loaded later can then be
   compared with the current snapshot. The copy in the browser's storage gets
@@ -426,16 +446,17 @@ are suggestions, and none of them is decided.
 
 ## Possible challenges
 
-Two parts will likely take more work than they seem to: loading a file into the
-editor, and keeping the browser and the server in agreement about what a change
-does.
+One part will likely take more work than it seems to: keeping the browser and
+the server in agreement about what a change does. Loading a file into the
+editor was expected to be another, until piece 3 left the matching to the
+server.
 
 ### In the editor
 
-- **Loading a change file.** A change that only names resources can be loaded
-  as it is. A change that finds a blank node by a pattern has to be matched
-  against the page of each resource it names, to learn which node it means.
-  That is the reverse of what submitting does, and no code does it yet.
+- **Loading a change file.** A change that finds a blank node by a pattern
+  has to be matched against the data, to learn which node it means. That is
+  the reverse of what submitting does. Piece 3 does it on the server, which
+  matches the pattern against the stored graph as the check does.
 - **Two ways of applying a change.** The server matches a pattern against the
   whole stored graph. The browser would match it against the data of one page,
   which has blank nodes one level deep. A pattern that reaches further can't be

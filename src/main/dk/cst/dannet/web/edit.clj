@@ -210,6 +210,36 @@
                 :content {:check    check
                           :entities (q/resource-labels inference about)})))})
 
+(def load-ic
+  "The changes in the body of the request, the EDN text of a change file, as
+  the pending :work of an editor (see db.change/pending), with the labels of
+  their resources as :entities.
+
+  A file with a change that can't be made to the data is answered with the
+  :error and the :change, as the check answers. A text that isn't a change
+  file only has the :error."
+  {:name  ::load
+   :enter (fn [{:keys [request] :as ctx}]
+            (let [{:keys [dataset inference]} @instance/db
+                  changes (try
+                            (db.change/read-changes (:body request))
+                            (catch Exception _))]
+              (assoc ctx
+                :content
+                (if (and (vector? changes) (every? map? changes))
+                  (try
+                    (let [work (db.change/pending
+                                 (theo/named-graph dataset prefix/dn-graph)
+                                 changes)]
+                      {:work     work
+                       :entities (q/resource-labels
+                                   inference
+                                   (change/resources (:changes work)))})
+                    (catch clojure.lang.ExceptionInfo e
+                      {:error  (ex-message e)
+                       :change (:change (ex-data e))}))
+                  {:error "Not a change file"}))))})
+
 (def routes
   "The routes of the editor, by the paths that the browser asks for (see
   dk.cst.dannet.prefix)."
@@ -261,4 +291,10 @@
      :post [res/media-type-negotiation-ic
             check-ic
             res/response-body-ic]
-     :route-name ::check]})
+     :route-name ::check]
+
+    [prefix/load-path
+     :post [res/media-type-negotiation-ic
+            load-ic
+            res/response-body-ic]
+     :route-name ::load]})

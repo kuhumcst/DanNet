@@ -131,6 +131,51 @@ dn:word-1 ontolex:canonicalForm [ ontolex:writtenRep \"hund\"@da ] .")]
         (is (empty? (theo/triples db '[:dn/word-1 :ontolex/canonicalForm _])))
         (is (empty? (theo/triples db ['_ :ontolex/writtenRep hunde])))))))
 
+(deftest pending-work
+  (let [hunden        #rdf/langstring ["hunden" "da"]
+        hunde->hunden {:where   [[:dn/word-1 :ontolex/canonicalForm '?f]]
+                       :retract #{['?f :ontolex/writtenRep hunde]}
+                       :add     #{['?f :ontolex/writtenRep hunden]}}
+        new-form      {:add #{[:dn/word-1 :ontolex/otherForm '_form]
+                              ['_form :ontolex/writtenRep hund]}}
+        removal       {:retract     #{[:dn/word-1 :rdf/type :ontolex/Word]}
+                       :unreference #{:dn/word-1}}
+        place         {:subject :dn/word-1 :property :ontolex/otherForm
+                       :new?    true}
+        [[_ _ form]]  (theo/triples g '[:dn/word-1 :ontolex/canonicalForm _])
+        work          (db.change/pending g [hund->hunde new-form new-form
+                                            hunde->hunden])]
+    (is (= [{:retract #{[form :ontolex/writtenRep hund]}
+             :add     #{[form :ontolex/writtenRep hunde]}}
+            {:add #{[:dn/word-1 :ontolex/otherForm '_new1]
+                    ['_new1 :ontolex/writtenRep hund]}}
+            {:add #{[:dn/word-1 :ontolex/otherForm '_new2]
+                    ['_new2 :ontolex/writtenRep hund]}}
+            {:retract #{[form :ontolex/writtenRep hunde]}
+             :add     #{[form :ontolex/writtenRep hunden]}}]
+           (:changes work))
+        "a ?variable is the node that it finds, and a new node has a label
+        of its own")
+    (is (= {form   {:subject  :dn/word-1
+                    :property :ontolex/canonicalForm
+                    :values   {:ontolex/writtenRep #{hund}}}
+            '_new1 place
+            '_new2 place}
+           (:nodes work))
+        "a node of the data has the values that the data has")
+    (is (= work
+           (db.change/pending g (change/locate-nodes (:changes work)
+                                                     (:nodes work))))
+        "the file of the work gives the same work")
+    (is (= [[form :ontolex/writtenRep hund]]
+           (theo/triples g [form '_ '_]))
+        "the graph is left as it is")
+    (is (= [removal] (:changes (db.change/pending g [removal])))
+        "what a change unreferences stays a rule")
+    (is (thrown? clojure.lang.ExceptionInfo
+                 (db.change/pending g [hunde->hunden hund->hunde]))
+        "each change has to match what the ones before it leave")))
+
 (deftest removals
   (let [db     (util/ttl->db "
 @prefix dn: <https://wordnet.dk/dannet/data/> .

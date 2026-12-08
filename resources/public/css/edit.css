@@ -97,7 +97,8 @@ article.changes section h2 {
    answer below it. A rule like that of the page footer separates the top of
    the page from the list. */
 .changes-check,
-.changes-submit {
+.changes-submit,
+.changes-load {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -110,7 +111,8 @@ article.changes section h2 {
     border-bottom: var(--normal-border);
 }
 
-.changes-submit {
+.changes-submit,
+.changes-load {
     margin-top: var(--spacing-xxl);
 }
 
@@ -163,7 +165,7 @@ main.awaiting-changes {
     cursor: progress;
 }
 
-:is(.changes-check, .changes-submit) p {
+:is(.changes-check, .changes-submit, .changes-load) p {
     margin: 0;
 }
 

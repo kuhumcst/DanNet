@@ -56,7 +56,10 @@
 
   The pending changes of an editor are a vector of changes, one for each
   edit, so that each can be undone on its own. They name a blank node by
-  its label, and locate-nodes makes them into changes that can be applied."
+  its label, and locate-nodes makes them into changes that can be applied.
+  The changes of a change file become pending changes again on the server
+  (see dk.cst.dannet.db.change/pending), and with-file adds them to the ones
+  that an editor has."
   (:refer-clojure :exclude [replace])
   (:require [clojure.string :as str]
             [dk.cst.theophrastus.term :as term]
@@ -160,17 +163,28 @@
                  :when (not (linked node))]
              {:problem :unlinked-node :node node})])))
 
+(defn rename
+  "The `change` with its terms renamed as the map `names` says, e.g. a
+  temporary ID to another one. That goes for the terms of its triples and
+  for the resources that it unreferences."
+  [change names]
+  (let [named #(get names % %)]
+    (into {}
+          (map (fn [[k xs]]
+                 [k (if (= k :unreference)
+                      (into #{} (map named) xs)
+                      (into (if (= k :where) [] #{})
+                            (map #(mapv named %))
+                            xs))]))
+          change)))
+
 (defn bind-variables
   "The `change` with its ?variables replaced by their values in `solution`,
   a map of variable to value as theo/q returns it, and with the :where left
   out. A `solution` can map the label of a new node to a node in the same
   way."
-  [{:keys [add retract]} solution]
-  (let [bind (fn [triples]
-               (into #{} (map (fn [t] (mapv #(get solution % %) t))) triples))]
-    (cond-> {}
-      add (assoc :add (bind add))
-      retract (assoc :retract (bind retract)))))
+  [change solution]
+  (rename (select-keys change [:add :retract]) solution))
 
 (defn- node-patterns
   "The patterns that find the blank node at `place` as `?node`: the :subject
@@ -540,6 +554,48 @@
   [nodes]
   (let [n (count (filter :new? (vals nodes)))]
     (map #(symbol (str "_new" (+ n % 1))) (range))))
+
+(defn relabelled
+  "A map of each of the `labels` of new blank nodes to a label that none of
+  the `nodes` of the session has yet (see new-labels). The labels keep their
+  order, with _new2 before _new10."
+  [nodes labels]
+  (zipmap (sort-by (juxt (comp count name) name) labels)
+          (new-labels nodes)))
+
+(defn with-file
+  "The pending `work` of a session, a map of its :changes and its :nodes,
+  with the `loaded` work of a change file after it (see
+  dk.cst.dannet.db.change/pending).
+
+  What a file calls its new things only means something inside the file. So
+  a temporary ID that the pending changes have too gets another number, and
+  each blank node that the file makes gets a label that no node of the
+  session has. A change that the work already has is left out, since an edit
+  made twice is made once."
+  [{:keys [changes nodes] :as work} {loaded :changes places :nodes}]
+  (let [kind   #(second (re-find #"^new-(.+)-\d+$" (name %)))
+        ids    (reduce (fn [ids id]
+                         (let [all (concat changes
+                                           (map #(rename % ids) loaded))]
+                           (assoc ids id (temporary-id all (kind id)))))
+                       {}
+                       (sort (filter (temporary-ids changes)
+                                     (temporary-ids loaded))))
+        labels (relabelled nodes (for [[label {:keys [new?]}] places
+                                       :when                  new?]
+                                   label))
+        names  (merge ids labels)
+        named  #(get names % %)]
+    {:changes (into (vec changes)
+                    (comp (map #(rename % names)) (remove (set changes)))
+                    loaded)
+     :nodes   (merge (into {}
+                           (map (fn [[label place]]
+                                  [(named label)
+                                   (update place :subject named)]))
+                           places)
+                     nodes)}))
 
 (defn resources
   "The IRIs in the pending `changes`, as a set: every subject, property and

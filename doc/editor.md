@@ -233,6 +233,35 @@ the clash shows in a pull request before the merge. To fix it, delete one of
 the two accepted files and accept its saved file again. The check of the
 editor refuses such a change too.
 
+## Loading a change file
+
+The field at the bottom of the changes page takes a change file, e.g. one
+that you saved earlier, and adds its changes after the pending ones.
+
+A file finds a blank node by a pattern, and the editor names it by its label
+on the page. The server can turn the one into the other, so the browser
+posts the text of the file to `/dannet/edit/load`. There, `pending` in
+[db.change](/src/main/dk/cst/dannet/db/change.clj) makes the changes in
+order in a copy of the `dn:` graph in memory. It returns them as the editor
+keeps them, with each ?variable as the node that it finds and with the place
+of that node. This is the reverse of `submission`, so a file that is loaded
+and saved again has the same text.
+
+In the browser, `with-file` in change adds the answer to the session:
+
+- A temporary ID that the pending changes have too gets another number, e.g.
+  `dn:new-synset-2`, since the IDs of a file only mean something inside it.
+  A new blank node gets another label in the same way.
+- A change that is pending already is left out, so loading a file twice
+  doesn't repeat its edits. A new entry has no name to know it by, so it
+  comes in a second time.
+- A file with a change that can't be made to the data isn't loaded at all.
+  The page shows the change and what the server said about it.
+
+The file is read against the data, not against the pending changes. When it
+changes a value that a pending change also changes, both changes are kept,
+and the check says that one of them can't be made.
+
 ## Tests
 
 The data of the editor and its components are in separate namespaces, so

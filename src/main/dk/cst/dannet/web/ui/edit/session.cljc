@@ -43,6 +43,14 @@
   [session]
   (select-keys session [:changes :nodes :labels]))
 
+(defn add-file!
+  "Add the `loaded` work of a change file to the pending work of the
+  session, after its own (see change/with-file)."
+  [loaded]
+  ;; a check of other changes says nothing about these
+  (swap! app/session #(-> (merge % (change/with-file (work %) loaded))
+                          (dissoc :check))))
+
 (def version
   "The version of the form that the pending work is stored in. It has to go
   up when the changes, the places or the labels change form, so that an

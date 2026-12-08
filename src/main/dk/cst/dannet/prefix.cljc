@@ -532,6 +532,9 @@
 (def check-path
   (str (uri->path dannet-root) "edit/check"))
 
+(def load-path
+  (str (uri->path dannet-root) "edit/load"))
+
 (def ontological-types-path
   (str (uri->path dannet-root) "edit/ontological-types"))
 

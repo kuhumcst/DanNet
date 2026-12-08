@@ -5,7 +5,10 @@
   A change resolves when the patterns of its :where and :retract match
   exactly once. A change that a later release has made stale then fails
   instead of touching the wrong node, and so does one whose patterns find
-  duplicate blank nodes, which in DanNet point to an import bug."
+  duplicate blank nodes, which in DanNet point to an import bug.
+
+  The changes of a change file are resolved in the same way when an editor
+  loads the file (see pending)."
   (:require [clojure.edn :as edn]
             [dk.cst.theophrastus :as theo]
             [dk.cst.theophrastus.convert :as convert]
@@ -13,7 +16,9 @@
             [dk.cst.theophrastus.txn :as txn]
             [dk.cst.dannet.change :as change])
   (:import [org.apache.jena.graph Triple]
+           [org.apache.jena.graph.compose Delta]
            [org.apache.jena.query Query]
+           [org.apache.jena.rdf.model Model ModelFactory]
            [org.apache.jena.sparql.syntax ElementTriplesBlock]))
 
 (defn read-changes
@@ -167,19 +172,18 @@
                           patterns)]
     (vals (group-by #(root parents (first (variables %))) patterns))))
 
-(defn resolve-change
-  "The `change` as a plain change in `db`: the patterns of its :where and
-  :retract together have to match exactly once, and its ?variables take the
-  values of that match. Throws when the change has problems (see
-  change/problems), doesn't match exactly once, or makes an entry that `db`
-  already has (see change/made).
+(defn bindings
+  "What the ?variables and the new blank nodes of the `change` stand for in
+  `db`, as a map. The patterns of its :where and :retract together have to
+  match exactly once, and each ?variable takes its value in that match. Each
+  blank node that the change makes gets a label of its own.
 
-  A blank node that it makes gets a label of its own, and it retracts the
-  triples that refer to what it unreferences (see referring). The patterns
-  are looked up in parts that share no ?variable, since Jena nests an
-  iterator for each pattern of a query, and the thousands of a removal
-  overflow the stack."
-  [{:keys [prefixes] :as db} {:keys [where retract unreference] :as change}]
+  Throws when the change has problems (see change/problems), doesn't match
+  exactly once, or makes an entry that `db` already has (see change/made).
+  The patterns are looked up in parts that share no ?variable, since Jena
+  nests an iterator for each pattern of a query, and the thousands of a
+  removal overflow the stack."
+  [{:keys [prefixes] :as db} {:keys [where retract] :as change}]
   (when-some [problems (not-empty (change/problems change))]
     (throw (ex-info "Not a valid change"
                     {:change change :problems problems})))
@@ -196,14 +200,22 @@
         solutions (map #(theo/q db (where-query % prefixes)) parts)
         n         (reduce * (map count solutions))]
     (if (= 1 n)
-      (let [others (some->> (seq unreference) (set) (referring db))]
-        (cond-> (change/bind-variables change (apply merge
-                                                     (fresh-nodes change)
-                                                     (map first solutions)))
-          (seq others) (update :retract (fnil into #{}) others)))
+      (apply merge (fresh-nodes change) (map first solutions))
       (throw (ex-info (str "The patterns of a change match " n " times, "
                            "not exactly once")
                       {:change change :matches n})))))
+
+(defn resolve-change
+  "The `change` as a plain change in `db`, with its ?variables and its new
+  blank nodes as the `names` say, which are its bindings in `db` when none
+  are given. It retracts the triples that refer to what the change
+  unreferences (see referring)."
+  ([db change]
+   (resolve-change db change (bindings db change)))
+  ([db {:keys [unreference] :as change} names]
+   (let [others (some->> (seq unreference) (set) (referring db))]
+     (cond-> (change/bind-variables change names)
+       (seq others) (update :retract (fnil into #{}) others)))))
 
 (defn apply-change!
   "Make the `change` in `db` in one write transaction, resolved as
@@ -214,3 +226,52 @@
       (theo/retract! db (vec retract))
       (theo/transact! db (vec add))
       plain)))
+
+(defn- place
+  "The place of the blank `node` in the graph `g`, as change/locate-nodes
+  takes it."
+  [g node]
+  (let [[s p] (first (theo/triples g ['_ '_ node]))]
+    {:subject s :property p :values (values-by-property g node)}))
+
+(defn- copy
+  "A db of a copy in memory of the graph of `g`, which takes the writes in
+  its place."
+  [{:keys [^Model model prefixes] :as g}]
+  (theo/->Db (ModelFactory/createModelForGraph (Delta. (.getGraph model)))
+             nil prefixes nil))
+
+(defn pending
+  "The `changes` of a change file as the pending work of an editor of the
+  graph `g`: a map of the :changes and the :nodes, the place of each blank
+  node in them. It is the reverse of change/locate-nodes.
+
+  A ?variable becomes what it stands for, so a blank node of the data goes
+  by its label. A blank node that a change makes gets a label as a session
+  gives one (see change/relabelled) and a place that is :new?. The changes
+  are made in order on a copy of the graph in memory, so each has to match
+  what the ones before it leave (see bindings)."
+  [g changes]
+  (txn/with-read-transaction g
+    (let [copy (copy g)]
+      (reduce
+        (fn [{:keys [nodes] :as work} change]
+          (let [labels (change/relabelled nodes (change/new-nodes change))
+                names  (merge (bindings copy change) labels)
+                bound  (change/rename (dissoc change :where) names)
+                made   (set (vals labels))
+                {:keys [retract add]} (resolve-change copy change names)]
+            (theo/retract! copy (vec retract))
+            (theo/transact! copy (vec add))
+            (-> work
+                (update :changes conj bound)
+                (update :nodes into (filter (comp made key))
+                        (change/new-places bound))
+                (update :nodes into
+                        (for [[k node] names
+                              :when    (and (change/variable? k)
+                                            (term/blank-node? node)
+                                            (not (contains? nodes node)))]
+                          [node (place g node)])))))
+        {:changes [] :nodes {}}
+        changes))))
