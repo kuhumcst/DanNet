@@ -232,9 +232,12 @@
                                  (theo/named-graph dataset prefix/dn-graph)
                                  changes)]
                       {:work     work
+                       ;; a change to a blank node doesn't name what holds it
                        :entities (q/resource-labels
                                    inference
-                                   (change/resources (:changes work)))})
+                                   (into (change/resources (:changes work))
+                                         (mapcat (juxt :subject :property))
+                                         (vals (:nodes work))))})
                     (catch clojure.lang.ExceptionInfo e
                       {:error  (ex-message e)
                        :change (:change (ex-data e))}))

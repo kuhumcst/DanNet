@@ -92,31 +92,50 @@ article.changes section h2 {
     margin: 0 0 var(--spacing-xs) 0;
 }
 
-/* The button that checks the changes is centred above the list, and the one
-   that submits them is centred below it (see ui.edit.changes). Each has its
-   answer below it. A rule like that of the page footer separates the top of
-   the page from the list. */
-.changes-check,
-.changes-submit,
-.changes-load {
+/* The controls that act on all the changes are in a grid above the list,
+   with what the last of them did below it (see ui.edit.changes). A rule like
+   that of the page footer separates them from the list. */
+.changes-controls {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: var(--spacing-s);
 }
 
-.changes-check {
+.changes-controls:not(:last-child) {
     margin-bottom: var(--spacing-xxl);
     padding-bottom: var(--spacing-l);
     border-bottom: var(--normal-border);
 }
 
-.changes-submit,
-.changes-load {
-    margin-top: var(--spacing-xxl);
+/* The columns are as wide as the longest label. With no changes, the field
+   that loads a file is alone. */
+.changes-controls__grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: var(--spacing-s);
 }
 
-:is(.changes-check, .changes-submit, .changes-storage) button,
+.changes-controls__grid:not(:has(> button)) {
+    grid-template-columns: 1fr;
+}
+
+/* A label is in the middle of its cell, also beside one of more lines. A
+   button doesn't take the spacing of the page's letters by itself. */
+.changes-controls__grid > :is(button, a, label) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    letter-spacing: inherit;
+}
+
+/* The file field is hidden behind its label, so the label shows its focus. */
+.changes-controls__grid > input:focus-visible + label {
+    outline: auto;
+}
+
+.changes-storage button,
 .entry-button {
     padding: var(--spacing-xs) var(--spacing-m);
 }
@@ -160,18 +179,18 @@ main.awaiting-changes {
 }
 
 /* While a check runs, its button keeps the focus but looks disabled. */
-.changes-check button[aria-disabled="true"] {
+.changes-controls button[aria-disabled="true"] {
     opacity: var(--opacity-muted);
     cursor: progress;
 }
 
-:is(.changes-check, .changes-submit, .changes-load) p {
+.changes-controls p {
     margin: 0;
 }
 
 /* The text that would be submitted is as wide as the list, and a long line
    wraps, so that the text never has to be scrolled sideways. */
-.changes-submit pre {
+.changes-controls pre {
     align-self: stretch;
     margin: 0;
     overflow: visible;
@@ -713,7 +732,8 @@ table.attr-val tr.locked > td:last-child > span[lang]:not(.set-link)::after {
     border-top: var(--subtle-border);
 }
 
-.wizard > footer button {
+.wizard > footer button,
+.changes-controls__grid > :is(button, a, label) {
     padding: var(--spacing-xs) var(--spacing-m);
     font: inherit;
     font-size: var(--font-size-s);

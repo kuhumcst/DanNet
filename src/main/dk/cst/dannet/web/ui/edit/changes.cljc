@@ -470,67 +470,12 @@
               (str errors (if (= errors 1) " error and " " errors and ")
                    warnings (if (= warnings 1) " warning." " warnings."))))))
 
-(rum/defc check-control
-  "The button that checks the pending changes in `opts`, and what the check
-  is doing or last said. A change that can't be made is shown as the server
-  read it."
-  [{:keys [languages check] :as opts}]
-  (let [{:keys [running? error change]} check]
-    [:div.changes-check
-     ;; a disabled button would lose the focus
-     [:button {:type          "button"
-               :aria-disabled (when running? "true")
-               :on-click      #(when-not running?
-                                 (check! opts))}
-      (i18n/da-en languages
-        "Tjek ændringerne for fejl"
-        "Check the changes for errors")]
-     ;; a status is only read out when its text changes, so it has to be in
-     ;; the page while it is empty
-     [:p {:role "status"}
-      (check-summary languages check)]
-     ;; the server says why in English
-     (when error
-       (error/message :error [:span {:lang "en"} error] (pr-str change)))]))
-
 (defn file-name
   "The name of a change file that is saved at the `time`, an ISO text in
   UTC, e.g. 2026-12-07T1015-changes.edn. The time comes first, so that the
   files of an editor sort in the order they were saved."
   [time]
   (str (str/replace (subs time 0 16) ":" "") "-changes.edn"))
-
-(rum/defcs submit-control < (rum/local false ::submitted?)
-  "The link that saves the pending changes in `opts` as a change file, and
-  the button that submits them. Nothing takes a submitted change yet, so the
-  button shows the text that would be submitted (see change/submission),
-  which is also the text of the file."
-  [state {:keys [languages changes nodes] :as opts}]
-  (let [submitted? (::submitted? state)]
-    [:div.changes-submit
-     ;; the file is named when it is saved
-     [:a {:href     (str "data:application/edn;charset=utf-8,"
-                         #?(:cljs (js/encodeURIComponent
-                                    (change/submission changes nodes))))
-          :download ""
-          :on-click #?(:clj  nil
-                       :cljs #(set! (.-download (.-currentTarget %))
-                                    (file-name (.toISOString (js/Date.)))))}
-      (i18n/da-en languages
-        "Hent ændringerne som fil"
-        "Download the changes as a file")]
-     [:button {:type     "button"
-               :on-click #(reset! submitted? true)}
-      (i18n/da-en languages
-        "Indsend ændringerne til godkendelse"
-        "Submit the changes for approval")]
-     [:p {:role "status"}
-      (when @submitted?
-        (i18n/da-en languages
-          "Ændringer kan ikke indsendes endnu. Dette ville blive indsendt:"
-          "Changes can't be submitted yet. This would be submitted:"))]
-     (when @submitted?
-       [:pre [:code (change/submission changes nodes)]])]))
 
 (defn load-file!
   "Add the changes of the change `file` to the pending changes, on a page
@@ -586,37 +531,94 @@
               (str file " kunne ikke indlæses.")
               (str file " couldn't be loaded."))))
 
-(rum/defcs load-control < (rum/local nil ::answer)
-  "The field that takes a change file and adds its changes to the pending
-  ones, on a page with `opts`, and what came of the last file. A change that
-  can't be made is shown as the server read it, and nothing of its file is
-  added."
-  [state {:keys [languages] :as opts}]
-  (let [answer (::answer state)
-        {:keys [error change]} @answer]
-    [:div.changes-load
-     [:label {:for "change-file"}
-      (i18n/da-en languages
-        "Indlæs ændringer fra en fil"
-        "Load changes from a file")]
-     [:input#change-file
-      {:type      "file"
-       :accept    ".edn"
-       :on-change #?(:clj  nil
-                     :cljs (fn [e]
-                             (let [input (.-target e)]
-                               (when-let [file (aget (.-files input) 0)]
-                                 (let [named #(assoc % :file (.-name file))]
-                                   (reset! answer (named {:loading? true}))
-                                   (load-file! opts file
-                                               #(reset! answer (named %))))
-                                 ;; so that the same file can be chosen again
-                                 (set! (.-value input) "")))))}]
+(rum/defcs controls < (rum/local nil ::outcome)
+  "The controls that act on all the pending changes, on a page with `opts`,
+  in one grid: the buttons that check the changes and submit them, the link
+  that saves them as a change file, and the field that loads one. Without
+  `changes?` only the field is there.
+
+  One status below the grid says what the last of them did, until the
+  changes change. Nothing takes a submitted change yet, so that button
+  shows the text that would be submitted, which is also the text of the
+  file (see change/submission)."
+  [state {:keys [languages changes nodes check] :as opts} changes?]
+  (let [outcome (::outcome state)
+        did!    (fn [m]
+                  (reset! outcome (assoc m :changes (:changes @app/session))))
+        ;; what was done to other changes says nothing about these
+        said    (when (= changes (:changes @outcome))
+                  @outcome)
+        ;; a check stays in the session, so it is there on a later visit too
+        action  (or (:action said) (when check :check))
+        {:keys [error change]} (case action
+                                 :check check
+                                 :load said
+                                 nil)
+        {:keys [running?]} check]
+    [:div.changes-controls
+     [:div.changes-controls__grid
+      (when changes?
+        [:<>
+         ;; a disabled button would lose the focus
+         [:button {:type          "button"
+                   :aria-disabled (when running? "true")
+                   :on-click      #(when-not running?
+                                     (did! {:action :check})
+                                     (check! opts))}
+          (i18n/da-en languages
+            "Tjek for fejl"
+            "Check for errors")]
+         [:button {:type     "button"
+                   :on-click #(did! {:action :submit})}
+          (i18n/da-en languages
+            "Indsend til godkendelse"
+            "Submit for approval")]
+         ;; the file is named when it is saved
+         [:a {:href     (str "data:application/edn;charset=utf-8,"
+                             #?(:cljs (js/encodeURIComponent
+                                        (change/submission changes nodes))))
+              :download ""
+              :on-click #?(:clj  nil
+                           :cljs #(set! (.-download (.-currentTarget %))
+                                        (file-name (.toISOString (js/Date.)))))}
+          (i18n/da-en languages
+            "Gem som fil"
+            "Save as a file")]])
+      ;; the label is what shows, drawn like the buttons beside it
+      [:input#change-file.visually-hidden
+       {:type      "file"
+        :accept    ".edn"
+        :on-change #?(:clj  nil
+                      :cljs (fn [e]
+                              (let [input (.-target e)]
+                                (when-let [file (aget (.-files input) 0)]
+                                  (let [of-file #(assoc % :action :load
+                                                          :file (.-name file))]
+                                    (did! (of-file {:loading? true}))
+                                    (load-file! opts file (comp did! of-file)))
+                                  ;; so that the same file can be chosen again
+                                  (set! (.-value input) "")))))}]
+      [:label {:for "change-file"}
+       (i18n/da-en languages
+         "Indlæs fra fil"
+         "Load from a file")]]
+     ;; a status is only read out when its text changes, so it has to be in
+     ;; the page while it is empty
      [:p {:role "status"}
-      (load-summary languages @answer)]
+      (case action
+        :check (check-summary languages check)
+        :submit (i18n/da-en languages
+                  (str "Ændringer kan ikke indsendes endnu. Dette ville "
+                       "blive indsendt:")
+                  (str "Changes can't be submitted yet. This would be "
+                       "submitted:"))
+        :load (load-summary languages said)
+        nil)]
      ;; the server says why in English
      (when change
-       (error/message :error [:span {:lang "en"} error] (pr-str change)))]))
+       (error/message :error [:span {:lang "en"} error] (pr-str change)))
+     (when (= action :submit)
+       [:pre [:code (change/submission changes nodes)]])]))
 
 (rum/defc problem-summary
   "What the check said about resources that no change is made to, on a page
@@ -664,7 +666,7 @@
                                   #?(:cljs (js/encodeURIComponent unusable)))
            :download         "dannet-changes.edn"
            :aria-describedby "unusable-changes"}
-       (i18n/da-en languages "Hent dem som fil" "Download them as a file")]
+       (i18n/da-en languages "Gem dem som fil" "Save them as a file")]
       [:button {:type             "button"
                 :aria-describedby "unusable-changes"
                 :on-click         #(do (focus-status!)
@@ -692,9 +694,9 @@
           (str n (if (= n 1) " change to " " changes to ")
                (count sections) (if one? " resource" " resources"))))]
      (storage-notes opts)
+     (controls opts (boolean (seq sections)))
      (when (seq sections)
        [:<>
-        (check-control opts)
         (for [{:keys [resource rows]} sections]
           (rum/with-key (section opts resource rows) (str resource)))
         ;; a removal can leave thousands of resources with the same
@@ -702,9 +704,7 @@
         (if (<= (count others) 20)
           (for [resource (keys others)]
             (rum/with-key (section opts resource nil) (str resource)))
-          (problem-summary opts (mapcat val others)))
-        (submit-control opts)])
-     (load-control opts)]))
+          (problem-summary opts (mapcat val others)))])]))
 
 (rum/defc page
   "The page of the pending changes of an editor, with `opts`. The changes

@@ -179,9 +179,10 @@ an entry of the data, and you discard a new entry.
 ## Checking and submitting
 
 The changes page lists the pending changes by resource (see
-[ui.edit.changes](/src/main/dk/cst/dannet/web/ui/edit/changes.cljc)). Its
-check button posts them to `/dannet/edit/check` as the text of a change
-file. The server then calls `validate-changes` in db.shapes. It makes the
+[ui.edit.changes](/src/main/dk/cst/dannet/web/ui/edit/changes.cljc)). The
+controls that act on all of them are in one grid above the list, and one
+line below the grid says what the last of them did. The check button posts
+the changes to `/dannet/edit/check` as the text of a change file. The server then calls `validate-changes` in db.shapes. It makes the
 changes in a copy of the `dn:` graph in memory, adds the values that the
 release build would derive and validates every resource that the changes
 touch. It leaves out the problems that a resource already had, so you only
@@ -206,8 +207,8 @@ pattern that finds the node:
 ```
 
 The submit button only shows this text for now, since nothing receives a
-submitted change yet. The link above the button saves the same text as a
-change file, named after the time that it is saved at.
+submitted change yet. The link below it saves the same text as a change
+file, named after the time that it is saved at.
 
 A saved file becomes a change of the next release when you accept it with
 `accept-change-file!` in
@@ -235,8 +236,9 @@ editor refuses such a change too.
 
 ## Loading a change file
 
-The field at the bottom of the changes page takes a change file, e.g. one
-that you saved earlier, and adds its changes after the pending ones.
+The last control of the grid takes a change file, e.g. one that you saved
+earlier, and adds its changes after the pending ones. It is the only control
+when there are no changes.
 
 A file finds a blank node by a pattern, and the editor names it by its label
 on the page. The server can turn the one into the other, so the browser
