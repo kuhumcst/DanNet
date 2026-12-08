@@ -60,7 +60,10 @@
         ;; for this.
         (res/prefix->dataset-entity-route 'dn)
         (res/prefix->dataset-entity-route 'dns)
-        (res/prefix->dataset-entity-route 'dnc)}
+        (res/prefix->dataset-entity-route 'dnc)
+
+        ;; A change file is checked before it is accepted, also by others.
+        edit/check-route}
 
       ;; The editor is a preview that only exists in development.
       shared/development? (into edit/routes))))
@@ -112,18 +115,26 @@
             "Rate limit exceeded")))
 
 ;; 400 requests/minute based on fingerprinting; only the costly routes count, so
-;; page assets and autocomplete keystrokes don't eat the quota.
+;; page assets and autocomplete keystrokes don't eat the quota. A check of a
+;; change file costs far more than a page, so it has a quota of its own.
 (def dannet-rate-limit-ic
   (let [costly-paths [(prefix/uri->path prefix/dn-uri)
                       prefix/external-path
                       prefix/sparql-path]]
     (io.pedestal.interceptor/interceptor
       (ratelimit.pedestal/rate-limit
-        {:quota  400
-         :window :minute
-         :key    req->composite-key
-         :when   (fn [{:keys [uri]}]
-                   (some #(str/starts-with? uri %) costly-paths))}
+        [{:name   "pages"
+          :quota  400
+          :window :minute
+          :key    req->composite-key
+          :when   (fn [{:keys [uri]}]
+                    (some #(str/starts-with? uri %) costly-paths))}
+         {:name   "check"
+          :quota  10
+          :window :minute
+          :key    req->composite-key
+          :when   (fn [{:keys [uri]}]
+                    (= uri prefix/check-path))}]
         {:on-limit log-rate-limit!}))))
 
 (defn ->service-map

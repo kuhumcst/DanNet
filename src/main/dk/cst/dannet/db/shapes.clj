@@ -29,7 +29,8 @@
             [dk.cst.dannet.db.derived :as derived]
             [dk.cst.dannet.prefix :as prefix]
             [taoensso.telemere :as t])
-  (:import [org.apache.jena.query Dataset]
+  (:import [java.util.concurrent TimeoutException]
+           [org.apache.jena.query Dataset]
            [org.apache.jena.rdf.model Model ModelFactory Property RDFList
                                       RDFNode Resource Statement]
            [org.apache.jena.shacl Shapes]
@@ -329,10 +330,17 @@
 
   The changes of `base` are made first, in the same way, and aren't
   validated. They are changes that are accepted already, e.g. the ones
-  merged since the release that the db holds."
+  merged since the release that the db holds.
+
+  With a `deadline`, a time in milliseconds as System/currentTimeMillis
+  returns it, the validation throws a TimeoutException once that time has
+  passed. It looks at the time before each node, so that work which a
+  caller has given up on doesn't go on."
   ([db changes]
    (validate-changes db [] changes))
-  ([{:keys [^Dataset dataset prefixes] :as db} base changes]
+  ([db base changes]
+   (validate-changes db base changes nil))
+  ([{:keys [^Dataset dataset prefixes] :as db} base changes deadline]
    (txn/with-read-transaction db
      (let [shapes  @editorial-shapes
            dsg     (.asDatasetGraph dataset)
@@ -355,6 +363,9 @@
                              (:results (validate-node db shapes node))))
            ;; a node is only validated as it was when it has results now
            brought (fn [node]
+                     (when (and deadline
+                                (< deadline (System/currentTimeMillis)))
+                       (throw (TimeoutException. "The check took too long")))
                      (when-some [now (not-empty (found after node))]
                        (remove (set (found before node)) now)))
            results (into []
@@ -366,14 +377,16 @@
 
 (defn check-changes
   "What validate-changes says about the `changes` to the dn: graph of `db`
-  on top of the `base`, or a map of the :error and the :change when one of
-  them can't be made, in the base or in the changes."
-  [db base changes]
-  (try
-    (validate-changes db base changes)
-    (catch clojure.lang.ExceptionInfo e
-      {:error  (ex-message e)
-       :change (:change (ex-data e))})))
+  on top of the `base`, with its `deadline`, or a map of the :error and the
+  :change when one of them can't be made, in the base or in the changes."
+  ([db base changes]
+   (check-changes db base changes nil))
+  ([db base changes deadline]
+   (try
+     (validate-changes db base changes deadline)
+     (catch clojure.lang.ExceptionInfo e
+       {:error  (ex-message e)
+        :change (:change (ex-data e))}))))
 
 (def baseline-resource
   "schemas/internal/shapes-baseline.edn")

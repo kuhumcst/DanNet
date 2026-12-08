@@ -137,7 +137,8 @@
                           (get-in response [:body :data])]
                       (session/remember-labels!
                         (entry-field/entity-labels opts entities))
-                      (answer! check))))
+                      ;; a refusal of the rate limit has no check
+                      (answer! (or check {:failed? true})))))
            (.catch #(answer! {:failed? true}))))))
 
 (defn problem-details
@@ -445,7 +446,7 @@
 (defn- check-summary
   "What the `check` of the pending changes is doing or said, in a few words
   for a reader with `languages`, or nil before the first check."
-  [languages {:keys [running? results error failed?] :as check}]
+  [languages {:keys [running? results error failed? refused] :as check}]
   (let [n-of     (fn [severity]
                    (count (filter #(= severity (:severity %)) results)))
         errors   (n-of :sh/Violation)
@@ -457,6 +458,12 @@
       failed? (i18n/da-en languages
                 "Ændringerne kunne ikke tjekkes."
                 "The changes couldn't be checked.")
+      (= refused :busy) (i18n/da-en languages
+                          "Serveren har travlt. Prøv igen om lidt."
+                          "The server is busy. Try again in a moment.")
+      (= refused :too-large) (i18n/da-en languages
+                               "Ændringerne fylder for meget til ét tjek."
+                               "The changes are too large for one check.")
       error (i18n/da-en languages
               "En ændring kan ikke udføres på de nuværende data."
               "A change can't be made to the data as it is.")

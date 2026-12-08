@@ -308,6 +308,13 @@ dn:entry-2 a ontolex:LexicalEntry ;
                        {:where   [[:dn/entry-2 :ontolex/canonicalForm '?f]]
                         :retract #{['?f :ontolex/writtenRep old]}
                         :add     #{['?f :ontolex/writtenRep new]}})]
+    (testing "a deadline that has passed stops the validation"
+      (let [changes [{:retract #{[:dn/entry-1 :rdfs/label "hund"]}}]]
+        (is (thrown? java.util.concurrent.TimeoutException
+                     (shapes/validate-changes g [] changes 0)))
+        (is (shapes/validate-changes
+              g [] changes (+ (System/currentTimeMillis) 60000))
+            "and one that is ahead doesn't")))
     (testing "retracting a required triple blocks the write"
       (let [result (shapes/validate-changes
                      g [{:retract #{[:dn/entry-1 :rdfs/label "hund"]}}])]

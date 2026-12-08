@@ -191,7 +191,8 @@ be made to the data isn't loaded.
 Three things are left:
 
 - **The route is only there in development,** like the editor's other routes
-  (piece 10). In production it needs the guard of the check (piece 5).
+  (piece 10). It has the limits of the check already (piece 5), but no quota
+  in the rate limit.
 - **A file is read against the release.** Once the editor works from the
   snapshot, the route has to take the merged changes as a base, as the check
   does (piece 8).
@@ -209,27 +210,47 @@ send the merged file this way.
 
 ### 5. The check runs in production
 
-- **Serve the check route in production.** The editor's routes only exist in
-  development today, and the others stay there until piece 10.
-- **Guard it.** Anyone can send it a file, and the check of a large removal
-  took 47 seconds. Most of what it needs is there already:
-  - **A rate limit.** The limiter of the service takes one more policy, with
-    a lower quota for the check than the 400 requests a minute that the pages
-    and the SPARQL endpoint share.
-  - **A pool and a time limit.** The check runs on a small pool of its own
-    and is cut off when it takes too long, like a query of the SPARQL
-    endpoint (`txn/with-hard-timeout` in Theophrastus). A check that is cut
-    off keeps its thread until it is done, so the pool has to be small. It
-    can have a short queue, which the SPARQL endpoint doesn't have, since a
-    refused check is a failed job in CI.
-  - **A size limit on the body.** This has to be written. It has to leave
-    room for the merged changes that come with each check (piece 4), which
-    grow through a release.
+This piece was built on 8 December 2026. The check route is the one route of
+the editor that the service also has in production. The others stay in
+development until piece 10.
 
-  The pool is what protects the server. The rate limit tells clients apart by
-  IP address and two request headers, so changing a header gives a new quota.
-  The numbers are not decided. A time limit under 47 seconds refuses a large
-  removal.
+Anyone can send the check a file, and the check of a large removal took 47
+seconds. So the work on a change file has limits (`limited` in
+`web/edit.clj`):
+
+- **A rate limit.** The limiter of the service has one more policy: ten
+  checks a minute for each client, beside the 400 requests a minute that the
+  pages and the SPARQL endpoint share.
+- **One at a time, with a time limit.** The work runs on one thread, four
+  calls can wait for it, and the wait and the work can take 60 seconds
+  together. The pool and the time limit are those of Theophrastus, which the
+  SPARQL endpoint uses too (`txn/executor` and `txn/with-hard-timeout`).
+- **A check that stops.** The time limit alone leaves the work running, as
+  it does for a query. The check also looks at the time before each resource
+  that it validates, so it stops and frees the thread. That is why calls can
+  wait for it, where the pools of the SPARQL endpoint have no queue.
+- **A size limit on the body** of 1 MB, which also holds the merged changes
+  that come with a check (piece 4). The body is read as the SPARQL endpoint
+  reads its own (`endpoint/body-text` in Theophrastus).
+
+A refused check is answered with 413, 429 or 503, and the editor says that
+the server is busy or that the changes are too large.
+
+The code that the check and the SPARQL endpoint share is in the two
+libraries, and no new namespace was needed for it. The SPARQL code had its
+own copy of the pool, which is gone. Theophrastus kept its limit on the size
+of a body to itself, and made it public for the check.
+
+The numbers are first picks and not decided: one thread, four waiting, 60
+seconds, 1 MB and ten a minute. Three things are left:
+
+- **CI needs a longer time than the editor,** or its largest removals can't
+  be checked. There is one limit for both.
+- **One client can keep the thread busy** with slow checks, since the rate
+  limit counts requests and not time. The SPARQL endpoint has a cap on what
+  one client runs at once, which the check could get too.
+- **Memory under load hasn't been measured.** One check at a time bounds it,
+  but not what a single large check needs beside the site's own work.
 
 ### 6. The dataset repository
 

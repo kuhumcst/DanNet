@@ -10,7 +10,9 @@ docstrings say what each function does.
 The pencil button in the header of an entry page turns edit mode on and off
 by setting the `edit-mode` cookie. The button, the cookie and the routes
 under `/dannet/edit/` (see [web.edit](/src/main/dk/cst/dannet/web/edit.clj))
-only work in a development build.
+only work in a development build. The one exception is the check of a
+change file, which the site has in production too (see "Checking and
+submitting").
 
 In edit mode, an entry page shows each of its sections as a table. A row
 with a value that you can edit shows its values as fields. Every other row is
@@ -204,6 +206,26 @@ The server makes the changes of the base first and doesn't validate them.
 They are changes that are accepted already, e.g. the ones merged since the
 release that the server shows, so the check runs on the data as it will be.
 The editor doesn't send a base yet.
+
+Anyone can call the check in production, so the work on a change file has
+limits (see `limited` in web.edit). The load route has the same ones.
+
+- **Size:** the body can hold 1 MB. A larger one is answered with 413.
+- **One at a time:** the work runs on one thread, and four calls can wait
+  for it. A check validates on a whole processor and keeps its changes in
+  memory, and the production host has two processors.
+- **Time:** the wait and the work can take 60 seconds together. After that
+  the answer is 503, with a `Retry-After` field, and so it is when too many
+  calls are waiting. The check looks at the time before each resource that
+  it validates, so it also stops then and frees the thread.
+- **Rate:** in production, a client gets ten checks a minute, and then 429.
+  This is one more policy of the site's rate limit (see web.service).
+
+The SPARQL endpoint has the same kinds of limits. The two share what the
+libraries have: the pools, the time limit and the limit on the size of a
+body from Theophrastus, and the rate limit. A query that runs out of time
+can't be stopped, so its pools have no queue, and that is the main
+difference.
 
 Blank nodes need a step of their own, since their labels don't last from one
 release to the next. A pending change names a blank node by its label on the
