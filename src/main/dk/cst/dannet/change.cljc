@@ -1,67 +1,20 @@
 (ns dk.cst.dannet.change
   "Changes to the DanNet data, as data: what an editor proposes and what a
-  release applies.
+  release applies. doc/change-files.md describes the format in full.
 
-  A change is a map with up to four keys. Three hold [s p o] patterns, and
-  the fourth holds resources:
-
-  - :where, a vector of patterns that lead to what the change touches;
-  - :retract, a set of the triples to retract;
-  - :add, a set of the triples to add;
-  - :unreference, a set of resources that nothing shall refer to.
-
-  It means what the SPARQL update WITH dn: DELETE {retract} INSERT {add}
-  WHERE {where . retract} means, on one condition: the patterns of :where
-  and :retract together have to match exactly once in the dn: graph, or the
-  change fails (see dk.cst.dannet.db.change). So the retracted triples must
-  exist, and a :where only has to lead to them, e.g. for the written form of
-  a word:
-
-      {:where   [[:dn/word-11021628 :ontolex/canonicalForm '?f]]
-       :retract #{['?f :ontolex/writtenRep #rdf/langstring [\"hund\" \"da\"]]}
-       :add     #{['?f :ontolex/writtenRep #rdf/langstring [\"hunde\" \"da\"]]}}
-
-  A subject is an IRI or a ?variable, a predicate is an IRI, and an object
-  is an IRI, a ?variable or a literal. A ?variable as a subject has to be
-  reached from an IRI through the objects of other patterns, so that a
-  change only touches what hangs off a named resource, and every ?variable
-  in :add has to occur in a pattern. Blank nodes are only reached through
-  ?variables, since their labels don't last from one release to the next.
-
-  A blank node label in :add, e.g. _form, makes a new blank node. The label
-  only means something within its change, and each change that is made gets
-  a node of its own for it. A new node has to be the object of an added
-  triple, so that it hangs off a resource:
-
-      {:add #{[:dn/word-11021628 :ontolex/otherForm '_form]
-              ['_form :ontolex/writtenRep #rdf/langstring [\"hunden\" \"da\"]]}}
-
-  The :unreference of a change is a rule and not a list. It retracts every
-  triple that points to one of its resources, as the graph has them when
-  the change is made, however many they are. A blank node that only pointed
-  to them by that property goes too, with its values. So the removal of a
-  resource names its own triples, which have to match, and leaves what
-  refers to it to the rule:
-
-      {:retract     #{[:dn/sense-1 :rdf/type :ontolex/LexicalSense] ...}
-       :unreference #{:dn/sense-1}}
-
-  The problems function checks all of this. The match binds the ?variables
-  and gives a plain change, of triples only.
-
-  A change that adds the type of a resource without retracting one makes a
-  new entry, so it fails when the graph already has the resource (see made). A
-  new entry goes by a temporary ID until a curator accepts the change that
-  makes it (see temporary? and accept).
+  A change is a map of up to four keys. The patterns of :where lead to what
+  it touches, :retract and :add are sets of triples, and :unreference is a
+  set of resources that nothing shall refer to. The patterns of :where and
+  :retract together have to match exactly once in the dn: graph, or the
+  change fails (see dk.cst.dannet.db.change).
 
   The pending changes of an editor are a vector of changes, one for each
-  edit, so that each can be undone on its own. They name a blank node by
-  its label, and locate-nodes makes them into changes that can be applied.
-  The changes of a change file become pending changes again on the server
-  (see dk.cst.dannet.db.change/pending), and with-file adds them to the ones
-  that an editor has."
+  edit. They name a blank node by its label, where a change file finds it
+  with a pattern. locate-nodes turns the first into the second, and
+  dk.cst.dannet.db.change/pending does the reverse."
   (:refer-clojure :exclude [replace])
-  (:require [clojure.string :as str]
+  (:require [clojure.edn :as edn]
+            [clojure.string :as str]
             [dk.cst.theophrastus.term :as term]
             [dk.cst.dannet.prefix :as prefix]))
 
@@ -71,9 +24,12 @@
   (and (symbol? x) (= \? (first (name x)))))
 
 (defn- iri?
-  "Is `x` an IRI, as a keyword with a namespace or in angle brackets?"
+  "Is `x` an IRI, as a keyword with one of DanNet's prefixes or in angle
+  brackets?"
   [x]
-  (or (qualified-keyword? x) (term/iri-string? x)))
+  (or (and (qualified-keyword? x)
+           (contains? prefix/prefixes (keyword (namespace x))))
+      (term/iri-string? x)))
 
 (defn triple-form?
   "Is `x` an [s p o] vector of terms?"
@@ -116,10 +72,9 @@
         (comp (filter triple-form?) cat (filter term/blank-node?))
         add))
 
-(defn problems
-  "The problems of the `change`, as maps of a :problem and what it concerns,
-  e.g. [{:problem :unbound-variable :variable ?g}], or an empty vector when
-  it has none. The namespace docstring says what a change can hold."
+(defn- well-formed-problems
+  "The problems of the `change`, a map whose keys hold collections (see
+  problems)."
   [{:keys [where retract add unreference] :as change}]
   (let [triples  (filter triple-form? (concat where retract add))
         patterns (filter triple-form? (concat where retract))
@@ -142,13 +97,17 @@
            (for [t     (concat where retract add)
                  :when (not (triple-form? t))]
              {:problem :not-a-triple :triple t})
-           (for [[s p :as t] triples
-                 problem     [(when-not (or (iri? s)
-                                            (variable? s)
-                                            (term/blank-node? s))
-                                :not-a-subject)
-                              (when-not (iri? p) :not-a-predicate)]
-                 :when       problem]
+           (for [[s p o :as t] triples
+                 :let          [node? (some-fn variable? term/blank-node?)]
+                 problem       [(when-not (or (iri? s) (node? s))
+                                  :not-a-subject)
+                                (when-not (iri? p) :not-a-predicate)
+                                ;; any other value is taken for a literal
+                                (when (or (nil? o)
+                                          (and (ident? o)
+                                               (not (or (iri? o) (node? o)))))
+                                  :not-an-object)]
+                 :when         problem]
              {:problem problem :triple t})
            (for [t     patterns
                  :when (some term/blank-node? t)]
@@ -162,6 +121,24 @@
            (for [node  (sort (new-nodes change))
                  :when (not (linked node))]
              {:problem :unlinked-node :node node})])))
+
+(defn problems
+  "The problems of the `change`, as maps of a :problem and what it concerns,
+  e.g. [{:problem :unbound-variable :variable ?g}], or an empty vector when
+  it has none. doc/change-files.md says what a change can hold.
+
+  It takes anything, e.g. a change from a file that someone wrote by hand:
+  a value that isn't a map, or a key whose value isn't a collection, is a
+  problem and nothing worse."
+  [change]
+  (if-not (map? change)
+    [{:problem :not-a-change}]
+    (let [scalar (for [k     [:where :retract :add :unreference]
+                       :when (and (some? (get change k))
+                                  (not (coll? (get change k))))]
+                   k)]
+      (into (mapv #(hash-map :problem :not-a-collection :key %) scalar)
+            (well-formed-problems (apply dissoc change scalar))))))
 
 (defn rename
   "The `change` with its terms renamed as the map `names` says, e.g. a
@@ -348,6 +325,42 @@
   {'rdf/langstring term/read-langstring
    'rdf/literal    term/read-literal})
 
+(defn read-edn
+  "The value of the EDN `text` of a change file, or of an answer about one,
+  read with the tags of its literals (see readers)."
+  [text]
+  (edn/read-string {:readers readers} text))
+
+(defn try-read
+  "The value of the EDN `text` (see read-edn), or nil when it can't be read,
+  whatever it is. A text from outside comes from anyone, so reading one
+  never throws."
+  [text]
+  (when (string? text)
+    (try
+      (read-edn text)
+      (catch #?(:clj Exception :cljs :default) _)
+      ;; brackets nested too deep for the reader
+      #?(:clj (catch StackOverflowError _)))))
+
+(def max-file-bytes
+  "The most bytes that a change file may hold, with the changes that a check
+  makes first. The editor and the server both refuse a larger one."
+  (* 1024 1024))
+
+(defn read-file
+  "The EDN `text` of a change file as a map of its :changes and its :base,
+  the changes that are made first, which only a text that is such a map
+  has. Nil when the text isn't a change file (see try-read)."
+  [text]
+  (let [body     (try-read text)
+        changes? #(and (vector? %) (every? map? %))
+        {:keys [base changes] :as file} (if (map? body)
+                                          body
+                                          {:changes body})]
+    (when (and (changes? changes) (or (nil? base) (changes? base)))
+      file)))
+
 (defn- triples-text
   "The `triples` under a key of a change as EDN text: the patterns of a
   :where in their order, and a set of triples sorted, so that a change
@@ -370,13 +383,17 @@
                    (map #(str (pad %) " " (triples-text (get change %))) ks))
          "}")))
 
+(defn file-text
+  "The `changes` as the EDN text of a change file, each on lines of its
+  own."
+  [changes]
+  (str "[" (str/join "\n " (map change-text changes)) "]"))
+
 (defn submission
   "The pending `changes` as they are submitted: the EDN text of a change
   file, with their blank nodes located by `nodes` (see locate-nodes)."
   [changes nodes]
-  (str "["
-       (str/join "\n " (map change-text (locate-nodes changes nodes)))
-       "]"))
+  (file-text (locate-nodes changes nodes)))
 
 ;; An edit made twice is made once, so that a field which enters its value
 ;; twice, e.g. on Enter and again as it loses the focus, leaves one change.

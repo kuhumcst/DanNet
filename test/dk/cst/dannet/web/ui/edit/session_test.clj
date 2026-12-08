@@ -1,6 +1,8 @@
 (ns dk.cst.dannet.web.ui.edit.session-test
   "Tests for the pending work that the browser's storage keeps."
   (:require [clojure.test :refer [deftest is]]
+            [dk.cst.dannet.bad-files :as bad]
+            [dk.cst.dannet.change :as change]
             [dk.cst.dannet.web.ui.edit.session :as session]))
 
 (def hund #rdf/langstring ["hund" "da"])
@@ -54,7 +56,50 @@
   (is (nil? (session/text->work (pr-str work)))
       "a text without a version")
   (is (nil? (session/text->work (pr-str (assoc work :version 0))))
-      "a text of another version"))
+      "a text of another version")
+  (doseq [[what text] bad/not-change-files]
+    (is (nil? (session/text->work text)) what)
+    (is (nil? (session/text->work
+                (str "{:version " session/version " :changes " text "}")))
+        what))
+  (doseq [[what text] (merge bad/malformed bad/odd)]
+    (is (nil? (session/text->work text))
+        "a change file isn't stored work"))
+  (doseq [stored [{:changes 5}
+                  {:changes [5]}
+                  {:changes [{:add 5}]}
+                  {:changes (:changes work) :nodes 5}
+                  {:changes (:changes work) :labels 5}]]
+    (is (nil? (session/text->work
+                (pr-str (assoc stored :version session/version))))
+        (pr-str stored))))
+
+(deftest usable-work
+  (let [usable? #(session/usable? {:changes [%] :nodes (:nodes work)})
+        s       "<https://example.org/x>"]
+    (is (session/usable? work))
+    (is (not (usable? {:add #{[s :rdfs/label "x"]}}))
+        "an IRI without a prefix as a subject")
+    (is (not (usable? {:add #{[:dn/word-1 s "x"]}}))
+        "as a property")
+    (is (not (usable? {:unreference #{s}}))
+        "as a resource to unreference")
+    (is (usable? {:add #{[:dn/word-1 :rdfs/seeAlso s]}})
+        "but an object can be one")
+    (is (not (usable? {:add #{['_other :rdfs/label "x"]}}))
+        "a blank node without a place")
+    (is (not (usable? {:add [[:dn/word-1 :rdfs/label "x"]]}))
+        "triples that aren't in a set")))
+
+(deftest storable-work
+  (is (session/storable? work))
+  (is (session/storable? {:changes []}))
+  (is (not (session/storable?
+             {:changes [{:add #{[:dn/word-1 :dns/x (Object.)]}}]}))
+      "a value that the text can't hold")
+  (doseq [[what text] bad/odd
+          :let [changes (:changes (change/read-file text))]]
+    (is (boolean? (session/storable? {:changes changes})) what)))
 
 (deftest taking-up-work
   (let [session {:languages ["da"]

@@ -9,7 +9,7 @@
 
   The changes of a change file are resolved in the same way when an editor
   loads the file (see pending)."
-  (:require [clojure.edn :as edn]
+  (:require [clojure.string :as str]
             [dk.cst.theophrastus :as theo]
             [dk.cst.theophrastus.convert :as convert]
             [dk.cst.theophrastus.term :as term]
@@ -24,7 +24,7 @@
 (defn read-changes
   "The vector of changes in the EDN `source`, e.g. a file or a resource."
   [source]
-  (edn/read-string {:readers change/readers} (slurp source)))
+  (change/read-edn (slurp source)))
 
 (defn- values-by-property
   "The values of the blank `node` in the graph `g`, as a map of a property
@@ -185,7 +185,9 @@
   removal overflow the stack."
   [{:keys [prefixes] :as db} {:keys [where retract] :as change}]
   (when-some [problems (not-empty (change/problems change))]
-    (throw (ex-info "Not a valid change"
+    (throw (ex-info (str "Not a valid change: "
+                         (str/join ", " (distinct (map (comp name :problem)
+                                                       problems))))
                     {:change change :problems problems})))
   ;; A new entry's ID can be taken already, e.g. when two branches give out
   ;; the same number. Only the graph shows that.
@@ -256,8 +258,11 @@
     (let [copy (copy g)]
       (reduce
         (fn [{:keys [nodes] :as work} change]
-          (let [labels (change/relabelled nodes (change/new-nodes change))
-                names  (merge (bindings copy change) labels)
+          ;; the bindings come first, since they throw on a change that
+          ;; has problems
+          (let [found  (bindings copy change)
+                labels (change/relabelled nodes (change/new-nodes change))
+                names  (merge found labels)
                 bound  (change/rename (dissoc change :where) names)
                 made   (set (vals labels))
                 {:keys [retract add]} (resolve-change copy change names)]

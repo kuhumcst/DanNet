@@ -16,6 +16,7 @@
             [dk.cst.theophrastus.tdb2 :as tdb2]
             [dk.cst.theophrastus.txn :as txn]
             [dk.cst.dannet.change :as change]
+            [dk.cst.dannet.change.repository :as repository]
             [dk.cst.dannet.db.query :as q]
             [dk.cst.dannet.db.query.operation :as op]
             [dk.cst.dannet.db :as db]
@@ -189,13 +190,6 @@
         (when ?shortLabel
           [?synset :dns/shortLabel ?shortLabel])))))
 
-(defn change-files
-  "The change files in the directory `dir`, sorted by name."
-  [dir]
-  (->> (.listFiles (io/file dir))
-       (filter #(str/ends-with? (.getName ^File %) ".edn"))
-       sort))
-
 (defn accept-change-file!
   "Accept the change `file`, e.g. one that was saved from the editor: write
   it to the change files in `dir` under its own name, with a permanent ID
@@ -210,12 +204,13 @@
    (let [target  (io/file dir (.getName (io/file file)))
          entries (theo/q (theo/named-graph dataset prefix/dn-graph)
                          op/accepted-entries)
-         taken   (change/taken (apply str
-                                      (pr-str entries)
-                                      (map slurp (change-files dir))))]
+         others  (repository/change-files dir)
+         taken   (change/taken (apply str (pr-str entries) (map slurp others)))]
      (when (.exists target)
        (throw (ex-info "The release already has a change file of this name"
                        {:file target})))
+     ;; throws on a file that isn't a change file, before anything is written
+     (repository/file-changes file)
      ;; A clash with another branch can't be seen from here, so the IDs are
      ;; checked when the changes are made (see db.change/resolve-change).
      (spit target (change/accept (slurp file) taken))
@@ -228,9 +223,9 @@
   []
   ;; TODO: io/file can't open a directory inside a jar, so a release can only
   ;;       be built from source.
-  (into []
-        (mapcat db.change/read-changes)
-        (some-> (io/resource "changes") change-files)))
+  (if-some [dir (io/resource "changes")]
+    (repository/merged dir)
+    []))
 
 (h/defn apply-changes!
   "Make the `changes` in the dn: graph of `dataset`, in order and in one

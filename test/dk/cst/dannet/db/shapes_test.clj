@@ -10,6 +10,7 @@
             [dk.cst.theophrastus :as theo]
             [dk.cst.theophrastus.shacl :as shacl]
             [dk.cst.theophrastus.term :refer [->LangString lang]]
+            [dk.cst.dannet.bad-files :as bad]
             [dk.cst.dannet.change :as change]
             [dk.cst.dannet.db.shapes :as shapes]
             [dk.cst.dannet.editable :as editable]
@@ -821,3 +822,12 @@ dn:x dn:build \"1-2\" ; dns:build \"1-2\" ;
     (testing "a predicate is undefined unless the schema labels it or it is allowed"
       (is (= ["https://wordnet.dk/dannet/data/build"]
              (shapes/undefined-predicates data schema))))))
+
+(deftest bad-files
+  (let [g     (util/ttl->dataset (str prefixes "dn:word-1 rdfs:label \"hund\" ."))
+        check #(shapes/check-changes g [] (:changes (change/read-file %)))]
+    (doseq [[what text] bad/malformed]
+      (is (:error (check text)) what))
+    (doseq [[what text] bad/odd
+            :let [answer (check text)]]
+      (is (or (:error answer) (contains? answer :conforms?)) what))))

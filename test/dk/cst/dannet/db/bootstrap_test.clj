@@ -61,17 +61,6 @@ dn:word-2 ontolex:sense dn:sense-2 .")
   (set (map last (theo/triples (theo/named-graph dataset prefix/dn-graph)
                                [:dn/entry-1 :ontolex/sense '_]))))
 
-(deftest change-files
-  (let [dir (.toFile (Files/createTempDirectory
-                       "changes" (make-array FileAttribute 0)))]
-    (try
-      (run! #(spit (io/file dir %) "[]") ["b.edn" "a.edn" "notes.txt"])
-      (is (= [(io/file dir "a.edn") (io/file dir "b.edn")]
-             (bootstrap/change-files dir))
-          "only the change files, sorted by name")
-      (finally
-        (run! io/delete-file (reverse (file-seq dir)))))))
-
 (deftest accepting-change-files
   (doseq [dataset (datasets "
 @prefix ontolex: <http://www.w3.org/ns/lemon/ontolex#> .

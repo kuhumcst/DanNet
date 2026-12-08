@@ -222,7 +222,7 @@ seconds. So the work on a change file has limits (`limited` in
   checks a minute for each client, beside the 400 requests a minute that the
   pages and the SPARQL endpoint share.
 - **One at a time, with a time limit.** The work runs on one thread, four
-  calls can wait for it, and the wait and the work can take 60 seconds
+  calls can wait for it, and the wait and the work can take 120 seconds
   together. The pool and the time limit are those of Theophrastus, which the
   SPARQL endpoint uses too (`txn/executor` and `txn/with-hard-timeout`).
 - **A check that stops.** The time limit alone leaves the work running, as
@@ -241,36 +241,64 @@ libraries, and no new namespace was needed for it. The SPARQL code had its
 own copy of the pool, which is gone. Theophrastus kept its limit on the size
 of a body to itself, and made it public for the check.
 
-The numbers are first picks and not decided: one thread, four waiting, 60
-seconds, 1 MB and ten a minute. Three things are left:
+The time limit was decided on 8 December 2026 from a measurement. The synset
+that most others point to is `dn:synset-2119` ("person"), with 1165 hyponyms
+and 17,556 references. Checking its removal took 64 seconds on the
+development machine, so the limit is 120 seconds. The other numbers are first
+picks: one thread, four waiting, 1 MB and ten a minute.
 
-- **CI needs a longer time than the editor,** or its largest removals can't
-  be checked. There is one limit for both.
-- **One client can keep the thread busy** with slow checks, since the rate
-  limit counts requests and not time. The SPARQL endpoint has a cap on what
-  one client runs at once, which the check could get too.
-- **Memory under load hasn't been measured.** One check at a time bounds it,
-  but not what a single large check needs beside the site's own work.
+One thing is left. One client can keep the thread busy with slow checks,
+since the rate limit counts requests and not time. The SPARQL endpoint has a
+cap on what one client runs at once, which the check could get too.
+
+Memory is not a problem. During that check, the memory in use after each
+garbage collection stayed within 10 MB of what it was before, so production's
+heap of 1500 MB is enough for it.
 
 ### 6. The dataset repository
 
 Change files then live apart from the code.
 
-- **Make a repository for the data.** It holds the change files and a README
-  with the licence of the data. The datasets stay release assets, as today.
-- **Check every pull request in CI,** with the same check as the editor uses,
-  on the snapshot. CI also refuses a pull request that touches anything but one
-  new file in the change directory. With the pick in "Open questions", CI calls
-  the check route of the site, which is why piece 5 comes first.
-- **Publish the merged change files as one file** at a fixed address when a
-  pull request is merged. The editor and CI both read it. It has to be a file
-  in a repository, since GitHub doesn't let a browser on another site fetch a
-  release asset (see "What was measured").
-- **Write the pull request template:** what was changed, why, and who made the
+The content of the repository was built on 8 December 2026 as a local folder,
+`DanNet-dataset` beside the code. It is not on GitHub yet, and its name is not
+decided. The folder has:
+
+- **`changes/`** for the change files of the next release, and **`released/`**
+  for those of earlier releases. Every accepted file stays in one of the two,
+  so the files say which IDs are taken, and the accept job needs no database.
+- **A check of every pull request** (`check.yml`). It refuses a pull request
+  that touches anything but one new file in `changes/`. It then posts the file
+  to the check route of the site (piece 5), on top of the merged changes. A
+  change that can't be made stops the pull request, and so does a broken
+  rule. A rule that only warns doesn't. The name of the file has to be the
+  time it was saved at, and to sort after the merged files.
+- **A job at each merge** (`merge.yml`). It gives the new entries of the
+  merged file their IDs (piece 9) and writes every merged change as
+  `merged.edn`, which the editor and a check start from. It has to be a file
+  in the repository, since GitHub doesn't let a browser on another site fetch
+  a release asset (see "What was measured").
+- **A pull request template:** what was changed, why, and who made the
   changes.
-- **Accept a change file when its pull request is merged,** which gives its new
-  entries their IDs (piece 9). A job without a database has to read the highest
-  IDs of the release from its files.
+- **A README** on how to propose a change, with the licence of the data.
+
+The repository has no code of its own. Its jobs run DanNet's code at a commit
+that `deps.edn` names (`dk.cst.dannet.change.repository`), so the IDs and the
+check are written in one place.
+
+The check job runs the workflow and the code of the main branch, never those
+of the pull request, and takes nothing from the pull request but its one file.
+A pull request can come from anyone, and its file is only read as data. A
+file that isn't a change file fails its job with one line that says so.
+
+What is left before it works on GitHub:
+
+- **Name the repository and put it on GitHub,** with `deps.edn` naming a
+  commit of DanNet in place of the folder beside it.
+- **Deploy the check** (piece 5) to production, which the check job calls.
+- **Protect the main branch,** so that only a pull request with a passed
+  check can be merged.
+- **Confirm the licence line** of the README and the template (see "Open
+  questions").
 
 ### 7. The release build takes its changes from the dataset repository
 
@@ -448,15 +476,14 @@ contributor moves by hand.
 
 ## Open questions
 
-Only the first question has to be answered before a piece is built. The picks
-are suggestions, and none of them is decided.
+The picks are suggestions. A pick is only decided where the table says so.
 
 | Question | Suggested | Needed before |
 | --- | --- | --- |
 | Is the editor branch merged to `master` before the pieces are built? | Yes, when the branch is ready for it. Each piece can then be a short branch with its own pull request. Otherwise the pieces are commits in a row on one branch. | Piece 1 |
-| What accepts a change file once it is a pull request? | A job that runs when the pull request is merged, so the IDs are given in the order of the merges. | Piece 6 |
+| What accepts a change file once it is a pull request? | Decided on 8 December 2026: a job that runs when the pull request is merged, so the IDs are given in the order of the merges. | Piece 6 |
 | Where is the dataset repository, and who can merge? | In the same GitHub organisation as the code, with one curator at first. | Piece 6 |
-| What does CI run to check a pull request? | The site's check route, which then goes to production before the rest of the editor. A build in CI is the alternative, and may not fit a free runner. | Piece 6 |
+| What does CI run to check a pull request? | Decided on 8 December 2026: the site's check route, which then goes to production before the rest of the editor. | Piece 6 |
 | What is a snapshot that others can fetch: a database, RDF files, or only the merged change files? | Only the merged file at first. A database is built when someone needs one. | Piece 6 |
 | Who names a change file, and what decides the order? | The editor names the download with the UTC time, CI checks the name, and the build reads the files by name. | Piece 6 |
 | Does a broken rule block a merge? | A violation does and a warning doesn't, as in the release build today. | Piece 6 |
@@ -522,8 +549,9 @@ closes all of them (see "Later").
 - **A growing request.** Each check carries every change merged since the last
   release. Applying them is fast, but the size limit on the body has to allow
   for them.
-- **Memory.** Production runs with a heap of 1500 MB. Several checks at once,
-  each with the merged changes applied in memory, haven't been tried.
+- **Memory.** Production runs with a heap of 1500 MB. The check runs one at
+  a time and holds little (piece 5). A large base of merged changes under it
+  hasn't been tried.
 - **Two green pull requests that don't agree.** Both pass against the same
   snapshot, the first is merged, and the second is now stale. CI has to check
   the open pull requests again when the merged file changes.

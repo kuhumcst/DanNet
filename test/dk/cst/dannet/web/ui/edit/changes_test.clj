@@ -6,12 +6,14 @@
             [clojure.test :refer [deftest is testing]]
             [rum.core :as rum]
             [dk.cst.theophrastus :as theo]
+            [dk.cst.dannet.bad-files :as bad]
             [dk.cst.dannet.change :as change]
             [dk.cst.dannet.db.change :as db.change]
             [dk.cst.dannet.db.shapes :as shapes]
             [dk.cst.dannet.prefix :as prefix]
             [dk.cst.dannet.test-util :as util]
-            [dk.cst.dannet.web.ui.edit.changes :as changes])
+            [dk.cst.dannet.web.ui.edit.changes :as changes]
+            [dk.cst.dannet.web.ui.edit.session :as session])
   (:import [java.io StringReader]))
 
 (def ^:private hund #rdf/langstring ["hund" "da"])
@@ -321,3 +323,18 @@ dn:word-1 ontolex:canonicalForm [ ontolex:writtenRep \"hund\"@da ] .")
                       :check {:results [(result 1)]}))
               "<span lang=\"en\">should have a hypernym</span>")
             "an English reader gets the English message")))))
+
+(deftest odd-changes
+  (let [opts {:languages ["da" "en"] :nodes {}}
+        html #(rum/render-static-markup (changes/page (assoc opts :changes %)))]
+    ;; whatever the browser's storage takes has to be shown
+    (doseq [[what text] (merge bad/malformed bad/odd)
+            :let  [changes (:changes (change/read-file text))]
+            :when (session/usable? {:changes changes})]
+      (is (not (str/includes? (html changes) "kan ikke vises")) what))
+    ;; the browser draws this in place of a section that fails to render
+    (let [unshown (rum/render-static-markup (changes/unshown opts :dn/word-1))]
+      (is (str/includes? unshown "Ændringerne i dn:word-1 kan ikke vises."))
+      (is (str/includes? unshown
+                         "aria-label=\"Fjern ændringerne i dn:word-1\"")
+          "its button says which changes it takes away"))))

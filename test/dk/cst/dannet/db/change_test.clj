@@ -2,6 +2,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [dk.cst.theophrastus :as theo]
             [dk.cst.theophrastus.term :as term]
+            [dk.cst.dannet.bad-files :as bad]
             [dk.cst.dannet.change :as change]
             [dk.cst.dannet.db.change :as db.change]
             [dk.cst.dannet.test-util :as util]))
@@ -301,3 +302,22 @@ dn:sense-1 a ontolex:LexicalSense ;
                    db {:retract (conj triples [:dn/synset-1 :wn/hypernym
                                                :dn/synset-999])}))
         "and one that is missing still fails the change")))
+
+(deftest bad-files
+  (let [pending #(db.change/pending g (:changes (change/read-file %)))]
+    (doseq [[what text] bad/malformed]
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Not a valid change: "
+                            (pending text))
+          what))
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo
+                          #"not-a-predicate, not-an-object"
+                          (pending "[{:add #{[:dn/word-1 5 nil]}}]"))
+        "the message names the problems")
+    ;; a value that the database has no literal for is refused in the same
+    ;; way, so the routes only have one kind of exception to answer
+    (doseq [[what text] bad/odd]
+      (is (try
+            (map? (pending text))
+            (catch clojure.lang.ExceptionInfo _
+              true))
+          what))))

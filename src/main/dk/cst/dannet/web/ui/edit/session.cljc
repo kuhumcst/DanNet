@@ -7,8 +7,7 @@
   with the changes as they were last saved as a file.
   The browser's storage holds a copy of it, so that the work is still there
   when the page is loaded again or opened in another tab (see keep-work!)."
-  (:require [clojure.edn :as edn]
-            [taoensso.telemere :as t]
+  (:require [taoensso.telemere :as t]
             [dk.cst.dannet.change :as change]
             [dk.cst.dannet.web.app :as app]))
 
@@ -77,15 +76,53 @@
   (when (seq (:changes work))
     (pr-str (assoc work :version version))))
 
+(def malformed
+  "The problems of a change that make it no change at all, pending or in a
+  file (see change/problems)."
+  #{:not-a-change :not-a-collection :unknown-key :not-a-triple
+    :not-a-subject :not-a-predicate :not-an-object :not-a-resource})
+
+(defn usable?
+  "Can the editor show the pending `work`? Its :changes have to be a vector
+  of changes of the right form (see malformed), with sets under their keys.
+  Each resource and property has a prefix, and each blank node has a place
+  in the :nodes.
+
+  A change file can also name an IRI in angle brackets, which the editor
+  has no way to show as a subject, a property or a resource to unreference."
+  [{:keys [changes nodes] :as work}]
+  (and (vector? changes)
+       (every? (fn [change]
+                 (and (not-any? (comp malformed :problem)
+                                (change/problems change))
+                      (every? set? (vals change))
+                      (every? keyword? (:unreference change))
+                      (every? (fn [[s p]]
+                                (and (keyword? p)
+                                     (or (keyword? s) (some? (get nodes s)))))
+                              (mapcat change [:retract :add]))))
+               changes)))
+
 (defn text->work
   "The pending work in the stored `text`, or nil when the text can't be
-  used: it isn't EDN, or another version of the editor wrote it."
+  used: it isn't EDN, another version of the editor wrote it, or what it
+  holds isn't pending work (see usable?). A page then never draws from a
+  broken text."
   [text]
-  (let [stored (try
-                 (edn/read-string {:readers change/readers} text)
-                 (catch #?(:clj Exception :cljs :default) _))]
-    (when (and (map? stored) (= version (:version stored)))
+  (let [stored (change/try-read text)
+        {:keys [nodes labels]} (when (map? stored) stored)]
+    (when (and (= version (:version stored))
+               (every? #(or (nil? %) (map? %)) [nodes labels])
+               (usable? stored))
       (work stored))))
+
+(defn storable?
+  "Does the pending `work` come back as it is from the text that the browser
+  stores? Work that doesn't can't be used on the next page (see text->work),
+  e.g. that of a change file with a number that the browser can't hold."
+  [{:keys [changes] :as work}]
+  (or (empty? changes)
+      (= changes (:changes (text->work (work->text work))))))
 
 (defn with-work
   "The `session` with the `stored` work in place of its own, and with no

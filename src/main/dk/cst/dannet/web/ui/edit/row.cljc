@@ -14,7 +14,7 @@
   `property-changes` made (see change/property-changes): a replacement takes
   the place of its value, and the other added values come last."
   [vs {:keys [added replaced] :as property-changes}]
-  (let [replacing (fn [v] (filter added (get replaced v)))]
+  (let [replacing (fn [v] (filter #(contains? added %) (get replaced v)))]
     ;; distinct, as a value can be replaced by one that is already there
     (distinct (concat (mapcat #(or (seq (replacing %)) [%]) vs)
                       (sort-by str added)))))
@@ -85,10 +85,11 @@
                                    [value to]))]
           v    (value-order (get p->vs p) pending)
           :let [status (cond
-                         (or (retracted v) (contains? gone v)) :retracted
+                         (or (contains? retracted v)
+                             (contains? gone v)) :retracted
                          (contains? original v) :edited
                          (contains? moved-from v) :moved
-                         (added v) :added)]]
+                         (contains? added v) :added)]]
       (cond-> {:property p :value v}
         status (assoc :status status)
         (= status :edited) (assoc :original (get original v))

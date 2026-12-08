@@ -1,5 +1,6 @@
 (ns dk.cst.dannet.change-test
   (:require [clojure.test :refer [deftest is testing]]
+            [dk.cst.dannet.bad-files :as bad]
             [dk.cst.dannet.change :as change]))
 
 (def ^:private hund #rdf/langstring ["hund" "da"])
@@ -460,3 +461,21 @@
     (is (= [edit] (change/without-triple [edit removal] old-hypernym))
         "undoing a triple that points to an unreferenced resource undoes the
         change that unreferences it")))
+
+(deftest bad-files
+  (let [problems #(mapcat change/problems (:changes (change/read-file %)))]
+    (doseq [[what text] bad/not-change-files]
+      (is (nil? (change/read-file text)) what))
+    (is (nil? (change/read-file nil))
+        "nothing to read, e.g. a request without a body")
+    (is (nil? (change/read-file :not-utf-8))
+        "what stands for a text that couldn't be read")
+    (doseq [[what text] bad/malformed]
+      (is (seq (problems text)) what))
+    (doseq [[what text] bad/odd]
+      (is (empty? (problems text)) what))
+    (is (= [{:problem :not-a-change}] (change/problems 5)))
+    (is (= {:base [] :changes [{:add #{[:dn/word-1 :rdfs/label "x"]}}]}
+           (change/read-file
+             "{:base [] :changes [{:add #{[:dn/word-1 :rdfs/label \"x\"]}}]}"))
+        "a file can be a map of its changes and the base that they follow")))

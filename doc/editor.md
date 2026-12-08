@@ -26,9 +26,9 @@ only call into it where a page differs in edit mode, e.g. the table calls
 
 ## Changes
 
-A change is a map of the triples to `:retract` and the triples to `:add`. The
-docstring of [change](/src/main/dk/cst/dannet/change.cljc) describes the
-whole format, which the release build uses for its corrections too.
+A change is a map of the triples to `:retract` and the triples to `:add`.
+[Change files](/doc/change-files.md) describes the whole format, which the
+release build uses for its corrections too.
 
 The pending changes are a vector with one change for each edit, so you can
 undo each edit on its own:
@@ -52,10 +52,11 @@ so that the values of the data don't show first.
 
 Three things keep the copy from going wrong unseen:
 
-- The copy names the version of its form. A copy that can't be read, or
-  that another version of the editor wrote, is moved aside and not
-  overwritten. The page of the changes says so, with a link that downloads
-  the copy and a button that deletes it.
+- The copy names the version of its form. A copy that can't be read, that
+  another version of the editor wrote, or that holds anything but pending
+  changes (see `usable?`) is moved aside and not overwritten. The page of
+  the changes says so, with a link that downloads the copy and a button
+  that deletes it.
 - A tab reads the copy again when it is shown, since it can miss what
   another tab wrote while it was put away.
 - When the browser refuses to store the changes, the page of the changes
@@ -195,11 +196,12 @@ The changes page lists the pending changes by resource (see
 [ui.edit.changes](/src/main/dk/cst/dannet/web/ui/edit/changes.cljc)). The
 controls that act on all of them are in one grid above the list, and one
 line below the grid says what the last of them did. The check button posts
-the changes to `/dannet/edit/check` as the text of a change file. The server then calls `validate-changes` in db.shapes. It makes the
-changes in a copy of the `dn:` graph in memory, adds the values that the
-release build would derive and validates every resource that the changes
-touch. It leaves out the problems that a resource already had, so you only
-see what your changes break.
+the changes to `/dannet/edit/check` as the text of a change file. The
+server then calls `validate-changes` in db.shapes. It makes the changes in
+a copy of the `dn:` graph in memory, adds the values that the release build
+would derive and validates every resource that the changes touch. It leaves
+out the problems that a resource already had, so you only see what your
+changes break.
 
 The body of the request can also be a map of the `:changes` and a `:base`.
 The server makes the changes of the base first and doesn't validate them.
@@ -214,12 +216,17 @@ limits (see `limited` in web.edit). The load route has the same ones.
 - **One at a time:** the work runs on one thread, and four calls can wait
   for it. A check validates on a whole processor and keeps its changes in
   memory, and the production host has two processors.
-- **Time:** the wait and the work can take 60 seconds together. After that
+- **Time:** the wait and the work can take 120 seconds together. After that
   the answer is 503, with a `Retry-After` field, and so it is when too many
   calls are waiting. The check looks at the time before each resource that
   it validates, so it also stops then and frees the thread.
 - **Rate:** in production, a client gets ten checks a minute, and then 429.
   This is one more policy of the site's rate limit (see web.service).
+
+A body can be anything, so the work never throws. A text that isn't a
+change file is answered with an `:error`, and so is a change of the wrong
+form, with the names of its problems. Whatever else fails is logged and
+answered with 500.
 
 The SPARQL endpoint has the same kinds of limits. The two share what the
 libraries have: the pools, the time limit and the limit on the size of a
@@ -292,6 +299,16 @@ In the browser, `with-file` in change adds the answer to the session:
   comes in a second time.
 - A file with a change that can't be made to the data isn't loaded at all.
   The page shows the change and what the server said about it.
+- A file that is larger than 1 MB isn't sent.
+- A file with changes that the editor can't show or keep isn't loaded
+  either (see `storable?` in edit.session). The editor shows a resource by
+  its prefix, so it can't show an IRI in angle brackets as a subject or a
+  property. It can't keep a value that the browser's storage doesn't give
+  back as it was, e.g. a number that JavaScript can't hold.
+
+Each section of the list is drawn on its own. When one fails, a message and
+a button that takes its changes away stand in for it (see `unshown`), and
+the rest of the page works as before.
 
 The file is read against the data, not against the pending changes. When it
 changes a value that a pending change also changes, both changes are kept,
@@ -304,3 +321,9 @@ most of the code has tests that run on the JVM. One of them,
 [random_test](/test/dk/cst/dannet/web/ui/edit/random_test.clj), makes random
 mixes of edits and checks what has to hold after each one. No test runs in a
 browser, so you have to try the clicks, the focus and the dialogs by hand.
+
+[bad_files](/test/dk/cst/dannet/bad_files.clj) has texts that aren't change
+files and changes of the wrong form. The tests of whatever takes a file
+from outside go through them: the reader, the check, the load, the limits
+of the routes, the browser's storage, the list of the changes and the jobs
+of the repository. Add a text there when a new kind of bad file turns up.

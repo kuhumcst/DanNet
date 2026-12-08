@@ -8,6 +8,7 @@
   database. The work on a change file is limited in size and in time, and
   runs one at a time (see limited)."
   (:require [io.pedestal.http.route :refer [decode-query-part]]
+            [taoensso.telemere :as t]
             [dk.cst.theophrastus :as theo]
             [dk.cst.theophrastus.endpoint :as endpoint]
             [dk.cst.theophrastus.txn :as txn]
@@ -26,8 +27,7 @@
             [dk.cst.dannet.web.instance :as instance]
             [dk.cst.dannet.web.resources :as res]
             [dk.cst.dannet.web.response :as resp])
-  (:import [java.io StringReader]
-           [java.util.concurrent TimeoutException]))
+  (:import [java.util.concurrent TimeoutException]))
 
 (defn query-param
   "The query parameter `k` of the request in `ctx`, decoded."
@@ -191,15 +191,11 @@
                 :page-meta {:title (i18n/da-en languages "Ændringer" "Changes")
                             :page  :changes})))})
 
-(def max-bytes
-  "The most bytes that the body of a request with a change file may hold.
-  The changes that a check makes first are in the body too."
-  (* 1024 1024))
-
 (def time-limit
   "The most milliseconds that the work on a change file may take, with the
-  wait for the thread."
-  60000)
+  wait for the thread. The check of the largest removal takes about a
+  minute."
+  120000)
 
 ;; A check holds a copy of its changes in memory and validates on one
 ;; processor, and the host has two. So the work runs on one thread, and a few
@@ -212,7 +208,8 @@
   "The status of the response when the work on a change file is :refused
   (see limited)."
   {:too-large 413
-   :busy      503})
+   :busy      503
+   :failed    500})
 
 (defn limited
   "The value of `f` called with the text of the body of the Ring `request`
@@ -220,33 +217,26 @@
   The deadline is the time, in milliseconds, at which time-limit is up.
 
   Returns a map of why the work was :refused when it wasn't done: :too-large
-  when the body holds more than max-bytes, and :busy when the time is up or
-  too many calls are waiting."
+  when the body holds more than change/max-file-bytes, and :busy when the
+  time is up or too many calls are waiting. A file comes from anyone, so
+  whatever else goes wrong is logged and :failed, and never thrown."
   [request f]
-  (let [text     (endpoint/body-text request max-bytes)
-        deadline (+ (System/currentTimeMillis) time-limit)]
+  (let [text     (endpoint/body-text request change/max-file-bytes)
+        deadline (+ (System/currentTimeMillis) time-limit)
+        failed   (fn [e]
+                   (t/log! {:level :error :error e}
+                           "The work on a change file failed")
+                   {:refused :failed})]
     (if (= ::endpoint/too-large text)
       {:refused :too-large}
       (try
         (txn/with-hard-timeout executor time-limit (f text deadline))
         (catch TimeoutException _
-          {:refused :busy})))))
-
-(defn change-file
-  "The EDN `text` of a change file as a map of its :changes and its :base,
-  the changes that are made first, which only a text that is such a map
-  has. Nil when the text isn't a change file, e.g. a body that isn't text."
-  [text]
-  (let [body     (when (string? text)
-                   (try
-                     (db.change/read-changes (StringReader. text))
-                     (catch Exception _)))
-        changes? #(and (vector? %) (every? map? %))
-        {:keys [base changes] :as file} (if (map? body)
-                                          body
-                                          {:changes body})]
-    (when (and (changes? changes) (or (nil? base) (changes? base)))
-      file)))
+          {:refused :busy})
+        (catch Exception e
+          (failed e))
+        (catch StackOverflowError e
+          (failed e))))))
 
 (defn answered
   "The `ctx` with the `content` of an `answer`, and with the status of a
@@ -282,7 +272,8 @@
                   check (limited
                           request
                           (fn [text deadline]
-                            (if-let [{:keys [base changes]} (change-file text)]
+                            (if-let [{:keys [base changes]}
+                                     (change/read-file text)]
                               (shapes/check-changes dataset base changes
                                                     deadline)
                               {:error "Not a change file"})))
@@ -311,7 +302,8 @@
                   answer (limited
                            request
                            (fn [text _]
-                             (if-let [{:keys [changes]} (change-file text)]
+                             (if-let [{:keys [changes]}
+                                      (change/read-file text)]
                                (try
                                  (let [{:keys [changes nodes] :as work}
                                        (db.change/pending g changes)]

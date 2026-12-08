@@ -26,7 +26,8 @@
             [dk.cst.dannet.web.ui.edit.row :as row]
             [dk.cst.dannet.web.ui.edit.session :as session]
             [dk.cst.dannet.web.ui.edit.value :as value]
-            [dk.cst.dannet.web.ui.error :as error]
+            #?(:clj  [dk.cst.dannet.web.ui.error :as error]
+               :cljs [dk.cst.dannet.web.ui.error :as error :include-macros true])
             [dk.cst.dannet.web.ui.rdf :as rdf]))
 
 (defn- subjects
@@ -414,7 +415,7 @@
   [{:keys [languages check changes] :as opts} resource rows]
   [:section
    [:header
-    [:h2 (rdf/resource-hyperlink resource opts)]
+    [:h2 (rdf/value opts resource)]
     (rdf/uri-link resource opts)
     (cond
       (change/temporary? resource)
@@ -443,6 +444,29 @@
    (when (seq rows)
      (changed-rows opts resource rows nil))])
 
+(rum/defc unshown
+  "What stands in for the section of the `resource` when it fails to render,
+  on a page with `opts`: a message and a button that takes the changes to
+  the resource away. Their own buttons are in the section that failed."
+  [{:keys [languages nodes] :as opts} resource]
+  (let [id     (or (prefix/kw->qname resource) (str resource))
+        about? (fn [_ [s]] (= resource (get-in nodes [s :subject] s)))]
+    [:section
+     [:header
+      (error/message :error
+                     (i18n/da-en languages
+                       (str "Ændringerne i " id " kan ikke vises.")
+                       (str "The changes to " id " can't be shown.")))
+      [:button.entry-button
+       {:type       "button"
+        :aria-label (i18n/da-en languages
+                      (str "Fjern ændringerne i " id)
+                      (str "Remove the changes to " id))
+        :on-click   (fn [_]
+                      (focus-status!)
+                      (session/update-changes! change/without-triples about?))}
+       (i18n/da-en languages "Fjern ændringerne" "Remove the changes")]]]))
+
 (defn- check-summary
   "What the `check` of the pending changes is doing or said, in a few words
   for a reader with `languages`, or nil before the first check."
@@ -455,9 +479,10 @@
       running? (i18n/da-en languages
                  "Tjekker ændringerne …"
                  "Checking the changes …")
-      failed? (i18n/da-en languages
-                "Ændringerne kunne ikke tjekkes."
-                "The changes couldn't be checked.")
+      (or failed? (= refused :failed))
+      (i18n/da-en languages
+        "Ændringerne kunne ikke tjekkes."
+        "The changes couldn't be checked.")
       (= refused :busy) (i18n/da-en languages
                           "Serveren har travlt. Prøv igen om lidt."
                           "The server is busy. Try again in a moment.")
@@ -490,36 +515,48 @@
   dk.cst.dannet.db.change/pending).
 
   `answer!` gets what came of it: the number of changes that were :loaded,
-  the :error and the :change that the server answered, or :failed? when it
-  didn't answer. A change that was pending already doesn't count."
+  the :error and the :change that the server answered, why the file was
+  :refused, :unusable? when the editor can't show or keep its changes (see
+  session/storable?), or :failed? when the server didn't answer. A change
+  that was pending already doesn't count. A file that is too large isn't
+  sent."
   [opts file answer!]
   #?(:cljs
-     (-> (.text file)
-         (.then #(app/fetch! prefix/load-path
-                             {:method :post :content-type :edn :body %}))
-         (.then (fn [response]
-                  (let [{:keys [work entities error] :as content}
-                        (get-in response [:body :data])]
-                    (app/clear-current-fetch prefix/load-path)
-                    (cond
-                      work (let [n      #(count (:changes @app/session))
-                                 before (n)]
-                             (session/remember-labels!
-                               (entry-field/entity-labels opts entities))
-                             (session/add-file! work)
-                             ;; the changes are then the ones of the file
-                             (when (zero? before)
-                               (session/mark-saved!))
-                             (answer! {:loaded (- (n) before)}))
-                      error (answer! (select-keys content [:error :change]))
-                      :else (answer! {:failed? true})))))
-         (.catch #(answer! {:failed? true})))))
+     (if (< change/max-file-bytes (.-size file))
+       ;; no need to read or send what the server would refuse
+       (answer! {:refused :too-large})
+       (-> (.text file)
+           (.then #(app/fetch! prefix/load-path
+                               {:method :post :content-type :edn :body %}))
+           (.then (fn [response]
+                    (let [{:keys [work entities error refused] :as content}
+                          (get-in response [:body :data])]
+                      (app/clear-current-fetch prefix/load-path)
+                      (cond
+                        (and work (not (session/storable? work)))
+                        (answer! {:unusable? true})
+
+                        work (let [n      #(count (:changes @app/session))
+                                   before (n)]
+                               (session/remember-labels!
+                                 (entry-field/entity-labels opts entities))
+                               (session/add-file! work)
+                               ;; the changes are then the ones of the file
+                               (when (zero? before)
+                                 (session/mark-saved!))
+                               (answer! {:loaded (- (n) before)}))
+                        error (answer! (select-keys content [:error :change]))
+                        refused (answer! {:refused refused})
+                        :else (answer! {:failed? true})))))
+           (.catch #(answer! {:failed? true}))))))
 
 (defn- load-summary
   "What came of the last change file that was loaded, the `answer` of
   load-file! with the :file name, in a few words for a reader with
   `languages`. Nil before the first file."
-  [languages {:keys [file loading? loaded error change failed?] :as answer}]
+  [languages {:keys [file loading? loaded error change failed? refused
+                     unusable?]
+              :as   answer}]
   (cond
     loading? (i18n/da-en languages
                "Indlæser filen …"
@@ -537,9 +574,22 @@
     error (i18n/da-en languages
             (str file " er ikke en ændringsfil.")
             (str file " isn't a change file."))
-    failed? (i18n/da-en languages
-              (str file " kunne ikke indlæses.")
-              (str file " couldn't be loaded."))))
+    unusable? (i18n/da-en languages
+                (str file " har ændringer, som editoren ikke kan vise, så "
+                     "intet er indlæst.")
+                (str file " has changes that the editor can't show, so "
+                     "nothing was loaded."))
+    (= refused :too-large)
+    (let [mb (quot change/max-file-bytes (* 1024 1024))]
+      (i18n/da-en languages
+        (str file " fylder mere end " mb " MB og kan ikke indlæses.")
+        (str file " is larger than " mb " MB and can't be loaded.")))
+    (= refused :busy) (i18n/da-en languages
+                        "Serveren har travlt. Prøv igen om lidt."
+                        "The server is busy. Try again in a moment.")
+    (or failed? refused) (i18n/da-en languages
+                           (str file " kunne ikke indlæses.")
+                           (str file " couldn't be loaded."))))
 
 (rum/defcs controls < (rum/local nil ::outcome)
   "The controls that act on all the pending changes, on a page with `opts`,
@@ -713,13 +763,17 @@
      (controls opts (boolean (seq sections)))
      (when (seq sections)
        [:<>
+        ;; a section that fails to render doesn't take the page with it
         (for [{:keys [resource rows]} sections]
-          (rum/with-key (section opts resource rows) (str resource)))
+          (rum/with-key (error/try-render (section opts resource rows)
+                                          (unshown opts resource))
+                        (str resource)))
         ;; a removal can leave thousands of resources with the same
         ;; problem, so more than a few are summed up by message
         (if (<= (count others) 20)
           (for [resource (keys others)]
-            (rum/with-key (section opts resource nil) (str resource)))
+            (rum/with-key (error/try-render (section opts resource nil))
+                          (str resource)))
           (problem-summary opts (mapcat val others)))])]))
 
 (rum/defc page
