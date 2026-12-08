@@ -190,8 +190,24 @@ send the merged file this way.
 - **Serve the check route in production.** The editor's routes only exist in
   development today, and the others stay there until piece 10.
 - **Guard it.** Anyone can send it a file, and the check of a large removal
-  took 47 seconds. It needs a size limit on the body, a time limit and a rate
-  limit.
+  took 47 seconds. Most of what it needs is there already:
+  - **A rate limit.** The limiter of the service takes one more policy, with
+    a lower quota for the check than the 400 requests a minute that the pages
+    and the SPARQL endpoint share.
+  - **A pool and a time limit.** The check runs on a small pool of its own
+    and is cut off when it takes too long, like a query of the SPARQL
+    endpoint (`txn/with-hard-timeout` in Theophrastus). A check that is cut
+    off keeps its thread until it is done, so the pool has to be small. It
+    can have a short queue, which the SPARQL endpoint doesn't have, since a
+    refused check is a failed job in CI.
+  - **A size limit on the body.** This has to be written. It has to leave
+    room for the merged changes that come with each check (piece 4), which
+    grow through a release.
+
+  The pool is what protects the server. The rate limit tells clients apart by
+  IP address and two request headers, so changing a header gives a new quota.
+  The numbers are not decided. A time limit under 47 seconds refuses a large
+  removal.
 
 ### 6. The dataset repository
 
