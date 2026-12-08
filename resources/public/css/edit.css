@@ -74,6 +74,21 @@
     border-radius: var(--border-radius-s);
 }
 
+/* While the changes aren't saved as a file, an exclamation mark in a ring is
+   before their number, in a box of the same size. It is a drawing, since
+   the mark of a font isn't in the middle of its box. Its tooltip says what
+   it means. */
+.pending-changes__unsaved {
+    position: absolute;
+    top: var(--spacing-xs);
+    right: calc(2 * 26px + 3 * var(--spacing-xs));
+    width: 26px;
+    height: 26px;
+    background-color: var(--color-dark);
+    mask: url('/images/exclamation.svg') center / 16px no-repeat;
+    cursor: help;
+}
+
 /* In the list of the pending changes (see ui.edit.changes), an entry has a
    small heading with its full IRI below it, both centred, above the table of
    its changes. Space alone separates an entry from the one before it, so

@@ -29,7 +29,22 @@
   (is (nil? (session/work->text (assoc work :changes [])))
       "work without changes isn't stored")
   (is (= work (session/work (assoc work :edit-mode true :check {})))
-      "only the changes, the places and the labels are the work"))
+      "only the changes, the places and the labels are the work")
+  (let [saved (assoc work :saved (:changes work))]
+    (is (= saved (session/text->work (session/work->text saved)))
+        "with the changes that were last saved as a file")))
+
+(deftest saved-changes
+  (let [saved  (assoc work :saved (:changes work))
+        edited (update saved :changes conj {:add #{[:dn/word-1 :rdfs/comment
+                                                    "x"]}})]
+    (is (not (session/saved? work))
+        "changes that were never saved")
+    (is (session/saved? saved))
+    (is (not (session/saved? edited))
+        "an edit after the file was saved")
+    (is (session/saved? (update edited :changes pop))
+        "and that edit undone again")))
 
 (deftest unusable-texts
   (is (nil? (session/text->work "{:changes [{:add #{[:dn/x"))
@@ -47,9 +62,9 @@
                  :nodes     {'_a {:new? true}}
                  :labels    {}
                  :check     {:results []}}]
-    (is (= (assoc work :languages ["da"])
-           (session/with-work session work))
+    (is (= (assoc work :languages ["da"] :saved nil)
+           (session/with-work (assoc session :saved (:changes session)) work))
         "the stored work replaces the work of the session and its check")
-    (is (= {:languages ["da"] :changes [] :nodes {} :labels {}}
+    (is (= {:languages ["da"] :changes [] :nodes {} :labels {} :saved nil}
            (session/with-work session nil))
         "and nothing stored leaves no work")))

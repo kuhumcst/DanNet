@@ -29,21 +29,38 @@
 
 (rum/defc pending-changes-link
   "The number of the pending changes in `opts`: a status that is read out
-  when the number changes, since an edit says nothing else, and a link to
-  the list of the changes, drawn as the number, while something is pending."
+  when it changes, since an edit says nothing else, and a link to the list
+  of the changes, drawn as the number, while something is pending.
+
+  The status also says whether the changes are saved as a file (see
+  session/saved?). While they aren't, there is an exclamation mark before
+  the number, with a tooltip that says so."
   [{:keys [languages changes nav-class] :as opts}]
-  (let [n     (count changes)
-        label (i18n/da-en languages
-                (str n (if (= n 1) " ændring" " ændringer"))
-                (str n (if (= n 1) " change" " changes")))]
+  (let [n      (count changes)
+        saved? (session/saved? opts)
+        label  (i18n/da-en languages
+                 (str n (if (= n 1) " ændring" " ændringer"))
+                 (str n (if (= n 1) " change" " changes")))]
     [:<>
-     [:span.visually-hidden {:role "status"} label]
+     [:span.visually-hidden {:role "status"}
+      label
+      (if saved?
+        (i18n/da-en languages ", gemt som fil" ", saved as a file")
+        (i18n/da-en languages ", ikke gemt som fil" ", not saved as a file"))]
      (when (seq changes)
-       [:a.pending-changes {:href  prefix/changes-path
-                            :class nav-class
-                            :title label}
-        [:span {:aria-hidden "true"} n]
-        [:span.visually-hidden label]])]))
+       [:<>
+        ;; the status says it to a screen reader
+        (when-not saved?
+          [:span.pending-changes__unsaved
+           {:title       (i18n/da-en languages
+                           "Ikke gemt som fil"
+                           "Not saved as a file")
+            :aria-hidden "true"}])
+        [:a.pending-changes {:href  prefix/changes-path
+                             :class nav-class
+                             :title label}
+         [:span {:aria-hidden "true"} n]
+         [:span.visually-hidden label]]])]))
 
 (defn entry-controls
   "The controls of the page header that act on the whole entry in `opts`,

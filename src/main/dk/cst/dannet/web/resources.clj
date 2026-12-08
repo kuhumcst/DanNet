@@ -19,6 +19,7 @@
             [taoensso.telemere :as tel]
             [dk.cst.theophrastus :as theo]
             [dk.cst.theophrastus.endpoint :as endpoint]
+            [dk.cst.dannet.change :as change]
             [dk.cst.dannet.shared :as shared]
             [dk.cst.dannet.web.i18n :as i18n]
             [dk.cst.dannet.web.anomaly :as anomaly]
@@ -469,6 +470,17 @@
                 ;; look up; the empty context becomes a 404.
                 (nil? subject)
                 ctx
+
+                ;; A new entry of an editor is only in the browser, which
+                ;; makes its page from the pending changes. A page that is
+                ;; loaded directly, e.g. on a reload, starts out empty.
+                (and shared/development?
+                     (change/temporary? subject)
+                     (= content-type "text/html"))
+                (assoc ctx
+                  :content {:languages (resp/request->languages request)}
+                  :page-meta {:title qname
+                              :page  :new-entry})
 
                 (not-empty (:entity shown))
                 (assoc ctx

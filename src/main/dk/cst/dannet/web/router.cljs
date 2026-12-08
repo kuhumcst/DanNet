@@ -15,6 +15,7 @@
             [dk.cst.dannet.prefix :as prefix]
             [dk.cst.dannet.shared :as shared]
             [dk.cst.dannet.web.ui :as ui]
+            [dk.cst.dannet.web.ui.edit.session :as session]
             [dk.cst.dannet.web.ui.error :as error :include-macros true]
             [dk.cst.dannet.web.ui.page :as page]
             [dk.cst.dannet.web.app :as app]))
@@ -226,9 +227,6 @@
                 (when (current? path)
                   (show-error!))))))
 
-;; TODO: the server answers the path of a new entry with an empty 404, so
-;;       loading its page directly, e.g. on a reload, shows nothing. The
-;;       pending work is still in the browser's storage.
 (defn- new-entry
   "The new entry that `path` is the page of, as a map of its temporary :id
   and its :class in the pending changes, or nil when it is the page of
@@ -254,7 +252,11 @@
   (if-let [page @embedded]
     (do
       (reset! embedded nil)
-      (show-page! path query-params page))
+      (show-page! path query-params page)
+      ;; The server has no page for a new entry, so its first page is
+      ;; empty. The browser makes the page once it has the pending changes.
+      (when (new-entry path)
+        (session/when-kept! #(on-navigate m))))
     (let [{:keys [id class] :as entry} (new-entry path)]
       (cond
         (nil? entry)

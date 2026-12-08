@@ -62,6 +62,14 @@ Three things keep the copy from going wrong unseen:
 The copy doesn't know whether the data has changed under the changes. The
 check finds that out.
 
+The session also keeps the changes as they were when you last saved them as
+a file, or loaded a file into an editor without changes. While the pending
+changes differ from those, the header of an entry page has an exclamation
+mark before the number of changes, with the tooltip "Ikke gemt som fil". The
+changes page says the same in words after the number (see `saved?` in
+edit.session). An edit that you undo again leaves them saved. The browser
+can't tell whether you kept the file.
+
 ## From a click to a redrawn row
 
 1. You click a field, type a text in its input and press Enter.
@@ -158,7 +166,10 @@ submitting").
 
 The server has no page for a new entry. The browser makes the page from the
 pending changes, and only fetches the constraints of the entry's class from
-`/dannet/edit/entry`.
+`/dannet/edit/entry`. When you load the address of a new entry directly,
+e.g. on a reload, the server sends an empty page, and the browser makes the
+page once it has taken up the pending changes. Without a change that makes
+the entry, it goes to the changes page.
 
 ## Removals
 

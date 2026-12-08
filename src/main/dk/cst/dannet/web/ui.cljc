@@ -151,6 +151,8 @@
    :metadata  {:render page/metadata :nav-class "meta"}
    :relations {:render page/relations :nav-class "wordnet"}
    :changes   {:render changes/page :nav-class "dannet"}
+   ;; empty until the browser makes the page (see router/on-navigate)
+   :new-entry {:render (constantly nil) :nav-class "dannet"}
    :error     {:render page/error}})
 
 (rum/defc page-shell

@@ -3,7 +3,8 @@
   dk.cst.dannet.web.app): whether it is on, the pending changes, and the
   places and the labels that go with the changes.
 
-  The changes, the places and the labels are the pending work of an editor.
+  The changes, the places and the labels are the pending work of an editor,
+  with the changes as they were last saved as a file.
   The browser's storage holds a copy of it, so that the work is still there
   when the page is loaded again or opened in another tab (see keep-work!)."
   (:require [clojure.edn :as edn]
@@ -39,9 +40,21 @@
 
 (defn work
   "The pending work in `session`: its changes, with the places and the labels
-  that go with them."
+  that go with them, and the changes that were last saved as a file."
   [session]
-  (select-keys session [:changes :nodes :labels]))
+  (select-keys session [:changes :nodes :labels :saved]))
+
+(defn saved?
+  "Are the pending changes in `session` the ones that were last saved as a
+  file? An edit that is undone again leaves them saved."
+  [{:keys [changes saved] :as session}]
+  (= changes saved))
+
+(defn mark-saved!
+  "Keep the pending changes of the session as the ones that are saved as a
+  file."
+  []
+  (swap! app/session #(assoc % :saved (:changes %))))
 
 (defn add-file!
   "Add the `loaded` work of a change file to the pending work of the
@@ -175,6 +188,19 @@
        (.addEventListener js/document "visibilitychange" take-up!)
        (take-up!)
        (swap! app/session assoc :kept? true))))
+
+(defn when-kept!
+  "Call `f` once the pending work in the browser's storage is taken up (see
+  keep-work!), or right away when it is already."
+  [f]
+  #?(:cljs
+     (if (:kept? @app/session)
+       (f)
+       (add-watch app/session ::kept
+                  (fn [_ _ _ session]
+                    (when (:kept? session)
+                      (remove-watch app/session ::kept)
+                      (f)))))))
 
 (defn delete-unusable!
   "Delete the text that was moved aside in the browser's storage."

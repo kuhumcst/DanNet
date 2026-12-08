@@ -500,6 +500,9 @@
                              (session/remember-labels!
                                (entry-field/entity-labels opts entities))
                              (session/add-file! work)
+                             ;; the changes are then the ones of the file
+                             (when (zero? before)
+                               (session/mark-saved!))
                              (answer! {:loaded (- (n) before)}))
                       error (answer! (select-keys content [:error :change]))
                       :else (answer! {:failed? true})))))
@@ -579,8 +582,10 @@
                                         (change/submission changes nodes))))
               :download ""
               :on-click #?(:clj  nil
-                           :cljs #(set! (.-download (.-currentTarget %))
-                                        (file-name (.toISOString (js/Date.)))))}
+                           :cljs #(do
+                                    (set! (.-download (.-currentTarget %))
+                                          (file-name (.toISOString (js/Date.))))
+                                    (session/mark-saved!)))}
           (i18n/da-en languages
             "Gem som fil"
             "Save as a file")]])
@@ -676,12 +681,14 @@
 (rum/defc changes-list < look-up-references
   "The pending changes in `opts`, by the resource that each is made to, or
   a note that there are none. Their number is a status, so that an undo is
-  read out, and it can take the focus when the last change is undone."
+  read out, and it can take the focus when the last change is undone. It
+  says whether the changes are saved as a file (see session/saved?)."
   [{:keys [languages changes nodes check] :as opts}]
   (let [sections (sections changes nodes)
         others   (other-problems (:results check) sections)
         n        (count changes)
-        one?     (= 1 (count sections))]
+        one?     (= 1 (count sections))
+        saved?   (session/saved? opts)]
     [:<>
      [:p.subheading {:role "status" :tab-index -1}
       (if (empty? sections)
@@ -690,9 +697,11 @@
           "There are no changes yet.")
         (i18n/da-en languages
           (str n (if (= n 1) " ændring i " " ændringer i ")
-               (count sections) (if one? " ressource" " ressourcer"))
+               (count sections) (if one? " ressource" " ressourcer")
+               (if saved? ", gemt som fil" ", ikke gemt som fil"))
           (str n (if (= n 1) " change to " " changes to ")
-               (count sections) (if one? " resource" " resources"))))]
+               (count sections) (if one? " resource" " resources")
+               (if saved? ", saved as a file" ", not saved as a file"))))]
      (storage-notes opts)
      (controls opts (boolean (seq sections)))
      (when (seq sections)

@@ -157,16 +157,19 @@ files in `resources/changes/` sorted by name (`change-files` in
   7 December 2026 (`keep-work!` in `web/ui/edit/session.cljc`). The changes are
   in `localStorage`, so they are still there after a reload and in another tab.
   The stored copy names the version of its form. A copy that can't be used is
-  moved aside, not overwritten, and the page of the changes says so. One gap is
-  left: the server answers the path of a new entry with an empty 404, so a
-  reload on the page of a new entry shows nothing, though the changes are kept.
+  moved aside, not overwritten, and the page of the changes says so. A reload
+  on the page of a new entry shows the entry again since 8 December 2026: the
+  server sends an empty page for its address, which the browser fills from
+  the changes.
 - **Save the pending changes as a file.** This part was built on 7 December
   2026. A link on the page of the changes downloads them as the text of a
   change file (`change/submission`), named after the UTC time.
-- **Show how many changes aren't saved.** A count in edit mode is more reliable
-  than a warning on leaving the page, which browsers don't always show. The
-  header already shows the number of pending changes, so what is missing is
-  whether they have been saved as a file.
+- **Show whether the changes are saved as a file.** This part was built on 8
+  December 2026. The number of pending changes in the header of a page has an
+  exclamation mark before it while the changes differ from the ones that were
+  last saved as a file, and the page of the changes says so in words. A mark
+  in edit mode is more reliable than a warning on leaving the page, which
+  browsers don't always show.
 
 ### 3. A change file can be loaded into the editor
 
