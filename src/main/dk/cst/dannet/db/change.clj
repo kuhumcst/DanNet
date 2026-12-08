@@ -171,7 +171,8 @@
   "The `change` as a plain change in `db`: the patterns of its :where and
   :retract together have to match exactly once, and its ?variables take the
   values of that match. Throws when the change has problems (see
-  change/problems) or doesn't match exactly once.
+  change/problems), doesn't match exactly once, or makes an entry that `db`
+  already has (see change/made).
 
   A blank node that it makes gets a label of its own, and it retracts the
   triples that refer to what it unreferences (see referring). The patterns
@@ -182,6 +183,12 @@
   (when-some [problems (not-empty (change/problems change))]
     (throw (ex-info "Not a valid change"
                     {:change change :problems problems})))
+  ;; A new entry's ID can be taken already, e.g. when two branches give out
+  ;; the same number. Only the graph shows that.
+  (when-some [entries (seq (filter #(seq (theo/triples db [% '_ '_]))
+                                   (change/made change)))]
+    (throw (ex-info "The change makes an entry that the data already has"
+                    {:change change :entries entries})))
   (let [plain?    (fn [pattern] (not-any? change/variable? pattern))
         patterns  (into (vec where) retract)
         parts     (concat (partition-all 200 (filter plain? patterns))

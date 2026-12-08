@@ -197,6 +197,40 @@
     (is (empty? (mapcat change/problems changes))
         "a temporary ID is an IRI like any other")))
 
+(deftest accepting
+  (let [text (str "[;; a new synset\n"
+                  " {:add #{[:dn/new-synset-10 :wn/hypernym :dn/new-synset-2]\n"
+                  "         [:dn/new-synset-2 :wn/hypernym :dn/synset-1]}}\n"
+                  " {:add #{[:dn/word-1 :ontolex/sense :dn/new-sense-1]}}\n"
+                  " {:add #{[:dn/new-synset-1 :rdfs/label"
+                  " \":dn/new-synsets\"]}}]")]
+    (is (= (str "[;; a new synset\n"
+                " {:add #{[:dn/synset-e15 :wn/hypernym :dn/synset-e14]\n"
+                "         [:dn/synset-e14 :wn/hypernym :dn/synset-1]}}\n"
+                " {:add #{[:dn/word-1 :ontolex/sense :dn/sense-e1]}}\n"
+                " {:add #{[:dn/synset-e13 :rdfs/label \":dn/new-synsets\"]}}]")
+           (change/accept text {"synset" 12 "word" 4}))
+        "each kind counts on in the order of the temporary IDs")
+    (is (= "[{:add #{[:dn/synset-1 :wn/hypernym :dn/synset-2]}}]"
+           (change/accept "[{:add #{[:dn/synset-1 :wn/hypernym :dn/synset-2]}}]"
+                          {}))
+        "a file without new entries stays as it is")
+    (is (= {"synset" 12 "sense" 2}
+           (change/taken (str "[:dn/synset-e12 :dn/synset-e3 :dn/sense-e2 "
+                              ":dn/sense-21000338-i1 :dn/synset-s21000338 "
+                              ":dn/word-11000756-12 :dn/new-word-1]")))
+        "only the numbers that were given to accepted entries count")))
+
+(deftest made-entries
+  (is (= #{:dn/synset-e1}
+         (change/made
+           {:retract #{[:dn/word-1 :rdf/type :ontolex/Word]}
+            :add     #{[:dn/synset-e1 :rdf/type :ontolex/LexicalConcept]
+                       [:dn/synset-e1 :wn/hypernym :dn/synset-2]
+                       [:dn/word-1 :rdf/type :ontolex/Affix]
+                       ['_form :rdf/type :ontolex/Form]}}))
+      "not an entry that changes its type, and not a blank node"))
+
 (deftest new-nodes
   (let [link   [:dn/word-1 :ontolex/otherForm '_new1]
         change {:add #{link ['_new1 :ontolex/writtenRep hunde]}}]

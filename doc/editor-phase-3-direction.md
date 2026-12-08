@@ -124,12 +124,12 @@ different files, so they can be built side by side.
 | 6 | The dataset repository | Dataset | 5, and a decision |
 | 7 | The release build takes its changes from the dataset repository | Build | 1 and 6 |
 | 8 | The editor works from the snapshot | Browser | 2, 4 and 6 |
-| 9 | New entries get permanent IDs | Browser and build | a decision |
+| 9 | New entries get permanent IDs | Build | nothing |
 | 10 | Other contributors | Browser | 5, 8 and 9 |
 
 Pieces 2 and 3 both touch the changes page, and pieces 3 and 9 both touch
-`change.cljc`, so those three are built one at a time. The decisions that
-pieces 6 and 9 wait for are in "Open questions".
+`change.cljc`, so those three are built one at a time. The decision that
+piece 6 waits for is in "Open questions".
 
 On 7 December 2026 none of this code is on `master`. The editor, the change
 files and the check are on the branch `feature/editor-foundations`, so every
@@ -172,7 +172,9 @@ files in `resources/changes/` sorted by name (`change-files` in
 
 This is the largest of the first pieces. In a file, a change finds a blank node
 by a pattern. The editor instead remembers where the node is on a page, and no
-code turns the first into the second (see "Possible challenges").
+code turns the first into the second (see "Possible challenges"). A new
+entry in the file also has to get a temporary ID that the pending changes
+don't have, since its ID only means something inside the file (piece 9).
 
 ### 4. The check takes merged changes as a base
 
@@ -207,6 +209,9 @@ Change files then live apart from the code.
   release asset (see "What was measured").
 - **Write the pull request template:** what was changed, why, and who made the
   changes.
+- **Accept a change file when its pull request is merged,** which gives its new
+  entries their IDs (piece 9). A job without a database has to read the highest
+  IDs of the release from its files.
 
 ### 7. The release build takes its changes from the dataset repository
 
@@ -235,14 +240,41 @@ A change is then made and checked against the same data as its pull request.
   compared with the current snapshot. The copy in the browser's storage gets
   the same base, so that the editor can say when the data has changed under
   the changes that it keeps.
+- **Drop the pending changes that are merged.** Saving them again would make
+  their new entries twice (piece 9).
 - **Say what the editor is working from,** e.g. the release of 2 October 2026
   with 14 merged changes.
 
 ### 9. New entries get permanent IDs
 
-A new entry now gets a temporary ID such as `dn:new-synset-1`, and the build
-refuses it. Two contributors would also both make that same ID. The browser
-makes a permanent ID instead. What it looks like is one of the open questions.
+This piece was built on 7 December 2026. A new entry keeps its temporary ID,
+such as `dn:new-synset-1`, in the browser and in a saved change file. The ID
+only means something inside its own file, so two files can both have it.
+
+A file is accepted as a change of the next release with `accept-change-file!`
+in `db/bootstrap.clj`. It gives each new entry the next number of its kind,
+e.g. `dn:synset-e12`, where the `e` keeps the numbers apart from the ones that
+come from DSL. The next number follows the highest one in the database and in
+the accepted files, so no count is kept that could get out of step with them.
+
+The build still refuses a temporary ID, so it stops at a file that isn't
+accepted. The build and the check also refuse a change that makes an entry
+whose ID the data already has. Two files that are accepted apart, e.g. on two
+branches, can get the same ID, and without this they would end up as one
+entry. The tests look for two such files as well. That needs no database, so
+the clash shows in a pull request before the merge.
+
+An ID made in the browser was the alternative. Without one place that gives
+the IDs, only a random part or the time to the second keeps two contributors
+from making the same ID, and such an ID says little about the entry.
+
+Two things follow:
+
+- **A new entry can't be changed from another file** until its own file is
+  accepted, since it has no ID that the other file can name.
+- **Changes that are saved again after their file is accepted make the entries
+  twice,** under new numbers, and nothing catches that. The editor has to drop
+  the changes that are merged (piece 8).
 
 ### 10. Other contributors
 
@@ -362,7 +394,7 @@ are suggestions, and none of them is decided.
 | Question | Suggested | Needed before |
 | --- | --- | --- |
 | Is the editor branch merged to `master` before the pieces are built? | Yes, when the branch is ready for it. Each piece can then be a short branch with its own pull request. Otherwise the pieces are commits in a row on one branch. | Piece 1 |
-| What does the permanent ID of a new entry look like? | Made in the browser, from the time or at random. It won't look like the existing numbers. | Piece 9 |
+| What accepts a change file once it is a pull request? | A job that runs when the pull request is merged, so the IDs are given in the order of the merges. | Piece 6 |
 | Where is the dataset repository, and who can merge? | In the same GitHub organisation as the code, with one curator at first. | Piece 6 |
 | What does CI run to check a pull request? | The site's check route, which then goes to production before the rest of the editor. A build in CI is the alternative, and may not fit a free runner. | Piece 6 |
 | What is a snapshot that others can fetch: a database, RDF files, or only the merged change files? | Only the merged file at first. A database is built when someone needs one. | Piece 6 |

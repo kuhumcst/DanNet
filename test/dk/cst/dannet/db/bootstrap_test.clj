@@ -72,11 +72,44 @@ dn:word-2 ontolex:sense dn:sense-2 .")
       (finally
         (run! io/delete-file (reverse (file-seq dir)))))))
 
+(deftest accepting-change-files
+  (doseq [dataset (datasets "
+@prefix ontolex: <http://www.w3.org/ns/lemon/ontolex#> .
+@prefix dn:      <https://wordnet.dk/dannet/data/> .
+dn:synset-e3 a ontolex:LexicalConcept .")]
+    (let [root     (.toFile (Files/createTempDirectory
+                              "accept" (make-array FileAttribute 0)))
+          dir      (io/file root "changes")
+          saved    (io/file root "saved.edn")
+          accepted (io/file dir "saved.edn")]
+      (try
+        (.mkdir dir)
+        (spit (io/file dir "earlier.edn")
+              "[{:add #{[:dn/synset-e5 :wn/hypernym :dn/sense-e1]}}]")
+        (spit saved (str "[{:add #{[:dn/new-synset-1 :wn/hypernym"
+                         " :dn/new-sense-1]}}]"))
+        (is (= accepted (bootstrap/accept-change-file! dataset saved dir)))
+        (is (= "[{:add #{[:dn/synset-e6 :wn/hypernym :dn/sense-e2]}}]"
+               (slurp accepted))
+            "the IDs count on from the data and the other change files")
+        (is (thrown? ExceptionInfo
+                     (bootstrap/accept-change-file! dataset saved dir))
+            "a change file is never overwritten")
+        (finally
+          (run! io/delete-file (reverse (file-seq root))))))))
+
 (deftest release-changes
   (is (empty? (mapcat change/problems (bootstrap/release-changes)))
       "every change of this release is well-formed")
   (is (empty? (change/temporary-ids (bootstrap/release-changes)))
-      "and none has a temporary ID"))
+      "and none has a temporary ID")
+  ;; CI runs this before a merge, so it catches two branches that give out
+  ;; the same ID. The database build only catches that afterwards.
+  (is (empty? (for [[entry n] (frequencies (mapcat change/made
+                                                   (bootstrap/release-changes)))
+                    :when (> n 1)]
+                entry))
+      "and no entry is made twice"))
 
 (deftest applying-changes
   (let [add-sense     {:add #{[:dn/entry-1 :ontolex/sense :dn/sense-2]}}

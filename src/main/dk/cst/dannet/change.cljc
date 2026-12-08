@@ -49,11 +49,14 @@
   The problems function checks all of this. The match binds the ?variables
   and gives a plain change, of triples only.
 
-  A new entry goes by a temporary ID until a curator accepts the change
-  that makes it (see temporary?). The pending changes of an editor are a
-  vector of changes, one for each edit, so that each can be undone on its
-  own. They name a blank node by its label, and locate-nodes makes them
-  into changes that can be applied."
+  A change that adds the type of a resource without retracting one makes a
+  new entry, so it fails when the graph already has the resource (see made). A
+  new entry goes by a temporary ID until a curator accepts the change that
+  makes it (see temporary? and accept).
+
+  The pending changes of an editor are a vector of changes, one for each
+  edit, so that each can be undone on its own. They name a blank node by
+  its label, and locate-nodes makes them into changes that can be applied."
   (:refer-clojure :exclude [replace])
   (:require [clojure.string :as str]
             [dk.cst.theophrastus.term :as term]
@@ -246,6 +249,15 @@
       (some :unreference changes)
       (assoc :unreference (unreferenced changes)))))
 
+(defn typed
+  "The named subjects that the `triples` give a type, as a set."
+  [triples]
+  (into #{}
+        (keep (fn [[s p _]]
+                (when (and (keyword? s) (= p :rdf/type))
+                  s)))
+        triples))
+
 (defn removed
   "The entries that the `change` removes as a whole, as a set: the named
   subjects whose type it retracts.
@@ -255,11 +267,14 @@
   triple of the data that names the entry (see
   dk.cst.dannet.db.change/removal-parts)."
   [{:keys [retract] :as change}]
-  (into #{}
-        (keep (fn [[s p _]]
-                (when (and (keyword? s) (= p :rdf/type))
-                  s)))
-        retract))
+  (typed retract))
+
+(defn made
+  "The entries that the `change` makes, as a set: the named subjects whose
+  type it adds without retracting one. The data can't have such an entry
+  already (see dk.cst.dannet.db.change/resolve-change)."
+  [{:keys [retract add] :as change}]
+  (into #{} (remove (typed retract)) (typed add)))
 
 (defn- gather
   "The pending `changes` with the ones that name the same thing that is
@@ -491,6 +506,33 @@
        (map #(keyword "dn" (str "new-" kind "-" %)))
        (remove (temporary-ids changes))
        (first)))
+
+(defn taken
+  "The highest number of each kind of entry among the permanent IDs in the
+  `text`, as a map, e.g. {\"synset\" 12} when :dn/synset-e12 is the last."
+  [text]
+  (reduce (fn [taken [_ kind n]]
+            (update taken kind (fnil max 0) (parse-long n)))
+          {}
+          (re-seq #":dn/([a-z]+)-e(\d+)" text)))
+
+(defn accept
+  "The `text` of a change file with a permanent ID in place of each
+  temporary one, e.g. :dn/synset-e13 for :dn/new-synset-1.
+
+  Each kind counts on from its number in `taken`, a map as the taken
+  function returns it, in the order of the temporary IDs. The e keeps the
+  numbers apart from the ones that come from DSL."
+  [text taken]
+  (let [re        #":dn/new-([a-z]+)-(\d+)"
+        ids       (sort-by (fn [[_ kind n]] [kind (parse-long n)])
+                           (distinct (re-seq re text)))
+        permanent (into {}
+                        (for [[kind ids] (group-by second ids)
+                              [i [id]]   (map-indexed vector ids)]
+                          [id (str ":dn/" kind "-e"
+                                   (+ (get taken kind 0) i 1))]))]
+    (str/replace text re (comp permanent first))))
 
 (defn new-labels
   "Labels for new blank nodes that none of the `nodes` of the session has

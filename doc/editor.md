@@ -152,7 +152,9 @@ A template in the `:entries` of the rules is a change with gaps (see
 [entry](/src/main/dk/cst/dannet/entry.cljc)). E.g. the template of a sense
 has a gap for its word and a gap for its synset. In a row with a template,
 the add button opens a dialog where you find or make the entry that fills
-the gap. A new entry has a temporary ID such as `dn:new-sense-1`.
+the gap. A new entry has a temporary ID such as `dn:new-sense-1`, and gets
+a permanent one when its change file is accepted (see "Checking and
+submitting").
 
 The server has no page for a new entry. The browser makes the page from the
 pending changes, and only fetches the constraints of the entry's class from
@@ -203,9 +205,33 @@ pattern that finds the node:
   :add     #{[?node :ontolex/writtenRep #rdf/langstring ["hunde" "da"]]}}]
 ```
 
-The submit button only shows this text for now, since nothing accepts a
+The submit button only shows this text for now, since nothing receives a
 submitted change yet. The link above the button saves the same text as a
 change file, named after the time that it is saved at.
+
+A saved file becomes a change of the next release when you accept it with
+`accept-change-file!` in
+[db.bootstrap](/src/main/dk/cst/dannet/db/bootstrap.clj):
+
+```clojure
+(accept-change-file! (:dataset @instance/db)
+                     "/Users/you/Downloads/2026-12-07T1015-changes.edn")
+```
+
+This writes the file to `resources/changes/` with a permanent ID for each
+new entry, e.g. `dn:synset-e12` in place of `dn:new-synset-1`. A temporary ID
+only means something inside its own file, so two files can both have
+`dn:new-synset-1`. The next number of each kind follows the highest one in
+the database and in the change files that are there already, so no count is
+kept anywhere.
+
+The next build of the database, e.g. when the site starts again, stops at a
+file with a temporary ID. It also stops at a change that makes an entry whose
+ID the data already has, e.g. when two files are accepted on two branches
+and both get `dn:synset-e12`. The tests fail on two such files as well, so
+the clash shows in a pull request before the merge. To fix it, delete one of
+the two accepted files and accept its saved file again. The check of the
+editor refuses such a change too.
 
 ## Tests
 

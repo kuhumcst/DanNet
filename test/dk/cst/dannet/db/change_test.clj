@@ -50,6 +50,19 @@ dn:word-2 ontolex:canonicalForm [ ontolex:writtenRep \"kat\"@da ] ,
                 :add   #{[:dn/word-1 :ontolex/sense :dn/sense-1]}})))
     (is (= 0 (matches {:where [[:dn/word-2 :rdf/type :ontolex/Word]]
                        :add   #{[:dn/word-2 :ontolex/sense :dn/sense-2]}}))))
+  (testing "a new entry can't have an ID that the data has"
+    (is (= [:dn/word-2]
+           (try
+             (db.change/resolve-change
+               g {:add #{[:dn/word-2 :rdf/type :ontolex/Word]}})
+             (catch clojure.lang.ExceptionInfo e
+               (:entries (ex-data e))))))
+    (is (db.change/resolve-change
+          g {:add #{[:dn/word-3 :rdf/type :ontolex/Word]}}))
+    (is (db.change/resolve-change
+          g {:retract #{[:dn/word-1 :rdf/type :ontolex/Word]}
+             :add     #{[:dn/word-1 :rdf/type :ontolex/Affix]}})
+        "an entry can change its type"))
   (testing "a stale change matches nothing"
     (is (= 0 (matches {:where   [[:dn/word-1 :ontolex/canonicalForm '?f]]
                        :retract #{['?f :ontolex/writtenRep hunde]}})))
