@@ -17,11 +17,14 @@
     container-type: inline-size;
 }
 
+/* The tabs stack among themselves (see the selected tab below). Without
+   this, a selected tab is as high as the nav and shows over the search. */
 .switchable__tabs {
     position: absolute;
     top: calc(var(--tab-overlap) - var(--tab-height));
     right: var(--spacing-m);
     display: flex;
+    isolation: isolate;
     border-radius: var(--border-radius-s);
     box-shadow: var(--shadow-card-subtle);
 }
