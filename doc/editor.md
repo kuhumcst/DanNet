@@ -259,9 +259,9 @@ so two files can both have `dn:new-synset-1`. The next number of each kind
 follows the highest one in the accepted files, of this release and of the
 earlier ones, so no count is kept anywhere.
 
-The release build still reads `resources/changes/`. Until it takes its
-changes from the dataset repository, an accepted file is copied there by
-hand.
+The release build reads `merged.edn` of the dataset repository, which the
+merge job writes with every accepted change (see `changes` in
+[release](/src/main/dk/cst/dannet/release.clj)).
 
 The next build of the database, e.g. when the site starts again, stops at a
 file with a temporary ID. It also stops at a change that makes an entry whose

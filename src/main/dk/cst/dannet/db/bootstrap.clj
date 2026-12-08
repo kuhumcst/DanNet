@@ -191,15 +191,12 @@
           [?synset :dns/shortLabel ?shortLabel])))))
 
 (defn release-changes
-  "The changes of this release (see dk.cst.dannet.change), read from every
-  change file in resources/changes in the order of the file names. The files
-  are deleted once the release has shipped."
+  "The changes of this release (see dk.cst.dannet.change), read from the
+  merged file of the dataset repository at release/changes. Throws when the
+  file isn't there or isn't a change file, since a build without its changes
+  looks like any other."
   []
-  ;; TODO: io/file can't open a directory inside a jar, so a release can only
-  ;;       be built from source.
-  (if-some [dir (io/resource "changes")]
-    (repository/merged dir)
-    []))
+  (repository/file-changes release/changes))
 
 (h/defn apply-changes!
   "Make the `changes` in the dn: graph of `dataset`, in order and in one

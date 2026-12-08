@@ -5,6 +5,7 @@
             [dk.cst.dannet.change :as change]
             [dk.cst.dannet.db.bootstrap :as bootstrap]
             [dk.cst.dannet.prefix :as prefix]
+            [dk.cst.dannet.release :as release]
             [dk.cst.dannet.test-util :as util])
   (:import [clojure.lang ExceptionInfo]
            [org.apache.jena.tdb2 TDB2Factory]))
@@ -63,13 +64,15 @@ dn:word-2 ontolex:sense dn:sense-2 .")
       "every change of this release is well-formed")
   (is (empty? (change/temporary-ids (bootstrap/release-changes)))
       "and none has a temporary ID")
-  ;; CI runs this before a merge, so it catches two branches that give out
-  ;; the same ID. The database build only catches that afterwards.
+  ;; The build stops at each of these too, a few minutes in.
   (is (empty? (for [[entry n] (frequencies (mapcat change/made
                                                    (bootstrap/release-changes)))
                     :when (> n 1)]
                 entry))
-      "and no entry is made twice"))
+      "and no entry is made twice")
+  (with-redefs [release/changes "nowhere/merged.edn"]
+    (is (thrown? java.io.IOException (bootstrap/release-changes))
+        "a build stops when its changes aren't there")))
 
 (deftest applying-changes
   (let [add-sense     {:add #{[:dn/entry-1 :ontolex/sense :dn/sense-2]}}

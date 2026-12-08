@@ -147,9 +147,10 @@ What the pieces add up to:
 
 ### 1. The build reads every file in the change directory
 
-This piece was built on 7 December 2026. The release build reads the `.edn`
-files in `resources/changes/` sorted by name (`change-files` in
-`db/bootstrap.clj`). A correction to a release is a new file there.
+This piece was built on 7 December 2026. The release build read the `.edn`
+files in `resources/changes/` sorted by name. Piece 7 has since moved the
+files to the dataset repository, where a correction to a release is a new
+file.
 
 ### 2. Pending changes are kept in the browser and can be saved
 
@@ -318,9 +319,26 @@ What is left before it works on GitHub:
 
 ### 7. The release build takes its changes from the dataset repository
 
-- **Fetch the merged file in the release build.** The build already downloads
-  missing datasets from a GitHub release (`fetch-bootstrap-datasets!`), so this
-  is a small change.
+This piece was built on 8 December 2026, against the local folder. The build
+reads `merged.edn` at the place that `changes` in `release.clj` names, and it
+stops when the file isn't there or isn't a change file. The two change files
+that were in `resources/changes/` are in `changes/` of the dataset folder,
+named after the times of their commits. The build reads the same twelve
+changes as before, so the database keeps its name.
+
+One file has a second use: production runs from a jar, and a folder inside a
+jar can't be listed, so the build as piece 1 left it only worked from source.
+
+What is left:
+
+- **Name a commit.** Once the repository is on GitHub, `changes` becomes the
+  address of `merged.edn` at a commit. A build is then repeatable, and taking
+  in new merges is a change of one line.
+- **Keep a copy on disk,** beside the other datasets and named after the
+  commit, as the build does for the English datasets (`download-to-file!`).
+  A start of the site then doesn't need GitHub.
+- **Do both before this branch goes to `master`.** The tests on GitHub and the
+  production image have no folder beside the code.
 - **Pin the code.** The dataset repository names the commit of DanNet's code
   that a release is built with, so a change in the code can't change the data
   unnoticed.
