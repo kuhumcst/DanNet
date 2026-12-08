@@ -198,8 +198,13 @@
         n         (reduce * (map count solutions))]
     (if (= 1 n)
       (apply merge (fresh-nodes change) (map first solutions))
-      (throw (ex-info (str "The patterns of a change match " n " times, "
-                           "not exactly once")
+      (throw (ex-info (if (zero? n)
+                        (str "The data doesn't have what this change removes "
+                             "or builds on (the data may have changed since "
+                             "the change was made)")
+                        (str "The data has what this change removes or "
+                             "builds on " n " times, so it isn't clear which "
+                             "is meant"))
                       {:change change :matches n})))))
 
 (defn resolve-change

@@ -134,7 +134,7 @@
                        :focus-node :dn/word-1
                        :message    "A word must have a part of speech."}]})))
   (is (= 1 (count (repository/check-problems
-                    {:error  "The patterns of a change match 0 times"
+                    {:error  "The data doesn't have what this change removes"
                      :change {:retract #{[:dn/word-1 :rdfs/label "x"]}}})))
       "a change that can't be made")
   (is (= 1 (count (repository/check-problems {:refused :busy}))))

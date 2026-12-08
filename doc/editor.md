@@ -195,7 +195,8 @@ an entry of the data, and you discard a new entry.
 The changes page lists the pending changes by resource (see
 [ui.edit.changes](/src/main/dk/cst/dannet/web/ui/edit/changes.cljc)). The
 controls that act on all of them are in one grid above the list, and one
-line below the grid says what the last of them did. The check button posts
+line below the grid says what the last of them did. What went wrong is shown
+as an error or a warning, with what the server said folded inside it. The check button posts
 the changes to `/dannet/edit/check` as the text of a change file. The
 server then calls `validate-changes` in db.shapes. It makes the changes in
 a copy of the `dn:` graph in memory, adds the values that the release build
@@ -319,8 +320,11 @@ most of the code has tests that run on the JVM. One of them,
 mixes of edits and checks what has to hold after each one. No test runs in a
 browser, so you have to try the clicks, the focus and the dialogs by hand.
 
-[bad_files](/test/dk/cst/dannet/bad_files.clj) has texts that aren't change
-files and changes of the wrong form. The tests of whatever takes a file
-from outside go through them: the reader, the check, the load, the limits
-of the routes, the browser's storage, the list of the changes and the jobs
-of the repository. Add a text there when a new kind of bad file turns up.
+The folder `test/change-files/` has files that aren't change files, files
+with a change of the wrong form and files with odd values, each named after
+what it is. The tests of whatever takes a file from outside go through them
+(see [bad_files](/test/dk/cst/dannet/bad_files.clj)): the reader, the check,
+the load, the limits of the routes, the browser's storage, the list of the
+changes and the jobs of the repository. You can also load them in the editor
+by hand, and `real-data/` has two more for that. Add a file there when a new
+kind of bad file turns up.

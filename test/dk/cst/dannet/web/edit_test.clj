@@ -1,6 +1,7 @@
 (ns dk.cst.dannet.web.edit-test
   "Tests for the limits on the work that a route does on a change file."
-  (:require [clojure.test :refer [deftest is]]
+  (:require [clojure.java.io :as io]
+            [clojure.test :refer [deftest is]]
             [taoensso.telemere :as t]
             [dk.cst.dannet.change :as change]
             [dk.cst.dannet.web.edit :as edit])
@@ -28,7 +29,11 @@
            (edit/limited {:headers {"content-length" "99999999"}} file))
         "a body that says it is too large isn't read")
     (is (= {:error "Not a change file"}
-           (edit/limited (request [0xC3 0x28]) file))
+           (edit/limited
+             {:body (io/input-stream
+                      (io/resource (str "change-files/not-change-files/"
+                                        "bytes-that-arent-utf-8.edn")))}
+             file))
         "bytes that aren't UTF-8")
     (is (= {:error "Not a change file"} (edit/limited {} file))
         "a request without a body")

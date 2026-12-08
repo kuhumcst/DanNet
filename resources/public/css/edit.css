@@ -203,6 +203,18 @@ main.awaiting-changes {
     margin: 0;
 }
 
+/* The status is never wider than the list, and what the server said about a
+   change wraps, so that it never has to be scrolled sideways. */
+.changes-controls [role="status"] {
+    max-width: 100%;
+}
+
+.changes-controls pre {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
 /* A value that replaces another is shown below the one that it replaces,
    as far from it as one field is from the next. */
 .edit-value__old {

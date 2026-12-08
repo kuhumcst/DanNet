@@ -466,7 +466,7 @@
         "what stands for a text that couldn't be read")
     (doseq [[what text] bad/malformed]
       (is (seq (problems text)) what))
-    (doseq [[what text] bad/odd]
+    (doseq [[what text] (merge bad/odd (bad/texts "real-data"))]
       (is (empty? (problems text)) what))
     (is (= [{:problem :not-a-change}] (change/problems 5)))
     (is (= {:base [] :changes [{:add #{[:dn/word-1 :rdfs/label "x"]}}]}

@@ -594,6 +594,16 @@
                            (str file " kunne ikke indlæses.")
                            (str file " couldn't be loaded."))))
 
+(defn- severity
+  "How the `outcome` of a control is shown, the check or the answer about a
+  loaded file: as an :error, as a :warning, or plainly, which is nil."
+  [{:keys [refused failed? unusable? error results] :as outcome}]
+  (cond
+    (= refused :busy) :warning
+    (or refused failed? unusable? error) :error
+    (some #(= :sh/Violation (:severity %)) results) :error
+    (seq results) :warning))
+
 (rum/defcs controls < (rum/local nil ::outcome)
   "The controls that act on all the pending changes, on a page with `opts`,
   in one grid: the button that checks the changes, the link that saves them
@@ -601,7 +611,8 @@
   Without `changes?` only the field is there.
 
   One status below the grid says what the last of them did, until the
-  changes change."
+  changes change. What went wrong is shown as an error or a warning (see
+  error/message), which opens when the server said more about it."
   [state {:keys [languages changes nodes check] :as opts} changes?]
   (let [outcome (::outcome state)
         did!    (fn [m]
@@ -611,10 +622,14 @@
                   @outcome)
         ;; a check stays in the session, so it is there on a later visit too
         action  (or (:action said) (when check :check))
-        {:keys [error change]} (case action
-                                 :check check
-                                 :load said
-                                 nil)
+        {:keys [error change] :as outcome} (case action
+                                             :check check
+                                             :load said
+                                             nil)
+        text    (case action
+                  :check (check-summary languages check)
+                  :load (load-summary languages said)
+                  nil)
         {:keys [running?]} check]
     [:div.changes-controls
      [:div.changes-controls__grid
@@ -662,14 +677,15 @@
          "Load from a file")]]
      ;; a status is only read out when its text changes, so it has to be in
      ;; the page while it is empty
-     [:p {:role "status"}
-      (case action
-        :check (check-summary languages check)
-        :load (load-summary languages said)
-        nil)]
-     ;; the server says why in English
-     (when change
-       (error/message :error [:span {:lang "en"} error] (pr-str change)))]))
+     [:div {:role "status"}
+      (when text
+        (if-some [kind (severity outcome)]
+          (error/message kind text
+                         ;; the server says why in English
+                         (when change
+                           [:span {:lang "en"}
+                            (str error "\n" (pr-str change))]))
+          [:p text]))]]))
 
 (rum/defc problem-summary
   "What the check said about resources that no change is made to, on a page
@@ -705,12 +721,14 @@
                        (str "The changes couldn't be stored in the browser, "
                             "so they will be gone when the page is closed."))))
     (when unusable
-      [:p#unusable-changes
-       (i18n/da-en languages
-         (str "Ændringer, der var gemt i browseren, kunne ikke bruges og "
-              "er lagt til side.")
-         (str "Changes that were stored in the browser couldn't be used "
-              "and were set aside."))])]
+      (-> (error/message
+            :warning
+            (i18n/da-en languages
+              (str "Ændringer, der var gemt i browseren, kunne ikke bruges og "
+                   "er lagt til side.")
+              (str "Changes that were stored in the browser couldn't be used "
+                   "and were set aside.")))
+          (update 1 assoc :id "unusable-changes")))]
    (when unusable
      [:p
       [:a {:href             (str "data:application/edn;charset=utf-8,"

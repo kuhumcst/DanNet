@@ -380,8 +380,7 @@ dn:entry-2 a ontolex:LexicalEntry ;
                   (shapes/validate-changes g [stale])
                   (catch clojure.lang.ExceptionInfo e
                     e))]
-      (is (= "The patterns of a change match 0 times, not exactly once"
-             (ex-message e)))
+      (is (re-find #"doesn't have what this change removes" (ex-message e)))
       (is (= stale (:change (ex-data e))))))
   (testing "a change only reaches the dn: graph"
     (let [g (util/ttl->dataset (str prefixes "dn:entry-1 rdfs:label \"hund\" ."))]

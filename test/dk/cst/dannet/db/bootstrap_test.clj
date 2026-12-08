@@ -92,7 +92,7 @@ dn:word-2 ontolex:sense dn:sense-2 .")
         (is (= #{:dn/sense-1} (senses dataset)))))
     (doseq [dataset (entry-datasets)]
       (testing "a stale change stops them all"
-        (is (thrown-with-msg? ExceptionInfo #"not exactly once"
+        (is (thrown-with-msg? ExceptionInfo #"doesn't have what this change removes"
                               (bootstrap/apply-changes!
                                 dataset [add-sense stale])))
         (is (= #{:dn/sense-1} (senses dataset)))))))

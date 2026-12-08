@@ -162,6 +162,23 @@
     (is (= "1 fejl og 1 advarsel."
            (#'changes/check-summary ["da"] {:results [error warning]})))))
 
+(deftest severities
+  (let [severity #'changes/severity
+        error    {:severity :sh/Violation}
+        warning  {:severity :sh/Warning}]
+    (is (every? (comp nil? severity)
+                [nil {:running? true} {:loading? true} {:loaded 2}
+                 {:results []}])
+        "what went well is shown plainly")
+    (is (= :warning (severity {:refused :busy}))
+        "a server without the time is only a reason to try again")
+    (is (every? (comp #{:error} severity)
+                [{:refused :too-large} {:refused :failed} {:failed? true}
+                 {:unusable? true} {:error "no match" :change {}}]))
+    (is (= :warning (severity {:results [warning]})))
+    (is (= :error (severity {:results [warning error]}))
+        "one error among the results of a check is enough")))
+
 (deftest file-names
   (is (= "2026-12-07T1015-changes.edn"
          (changes/file-name "2026-12-07T10:15:30.123Z"))
