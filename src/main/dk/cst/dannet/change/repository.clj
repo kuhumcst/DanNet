@@ -188,10 +188,15 @@
 (defn check
   "Check the change :file that is proposed for the directory :dir (see
   proposal), with the check of the site at :url. Prints what stops it from
-  being merged, as errors of a GitHub workflow."
+  being merged, as errors of a GitHub workflow.
+
+  Without a :url, the site is the one that the environment variable
+  CHECK_URL names, which a run on your own computer sets, or else
+  wordnet.dk."
   [{:keys [file dir url]
     :or   {dir "changes"
-           url "https://wordnet.dk/dannet/edit/check"}}]
+           url (or (System/getenv "CHECK_URL")
+                   "https://wordnet.dk/dannet/edit/check")}}]
   (job
     #(let [file (str file)
            {:keys [problems changes merged warnings]}

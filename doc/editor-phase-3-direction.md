@@ -280,10 +280,15 @@ decided. The folder has:
 - **A pull request template:** what was changed, why, and who made the
   changes.
 - **A README** on how to propose a change, with the licence of the data.
+- **A local run of both workflows** (`test/workflows.bb`, for Babashka). A
+  bare repository in a temporary folder stands in for GitHub, and a site on
+  the same computer answers the check. The script runs the steps of the
+  workflows, as the main branch has them, on about thirty pull requests and
+  merges, and says whether each went as expected.
 
-The repository has no code of its own. Its jobs run DanNet's code at a commit
-that `deps.edn` names (`dk.cst.dannet.change.repository`), so the IDs and the
-check are written in one place.
+The jobs themselves aren't in the repository. They run DanNet's code at a
+commit that `deps.edn` names (`dk.cst.dannet.change.repository`), so the IDs
+and the check are written in one place.
 
 The check job runs the workflow and the code of the main branch, never those
 of the pull request, and takes nothing from the pull request but its one file.
@@ -296,7 +301,18 @@ What is left before it works on GitHub:
   commit of DanNet in place of the folder beside it.
 - **Deploy the check** (piece 5) to production, which the check job calls.
 - **Protect the main branch,** so that only a pull request with a passed
-  check can be merged.
+  check can be merged. Two settings matter:
+  - *Branches have to be up to date before a merge.* A check runs when a
+    pull request is opened or updated, not when main moves. Without the
+    setting, a pull request that passed before another merge can be merged
+    on its old result. The local run shows what follows when the two
+    conflict: the merged changes can't be made, so every later check fails
+    until a curator repairs main.
+  - *The merge job may push to main.* It commits the IDs and `merged.edn`
+    there itself, which a rule that asks for pull requests would refuse.
+- **Try it on GitHub.** The local run skips the actions that set up Java and
+  Clojure, and it can't show when a workflow starts or what its token may
+  do. The first pull requests in a test repository show that.
 - **Confirm the licence line** of the README and the template (see "Open
   questions").
 
