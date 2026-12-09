@@ -67,58 +67,66 @@ dn:word-2 ontolex:sense dn:sense-2 .")
   (set (theo/triples (theo/named-graph dataset prefix/dn-graph) '[_ _ _])))
 
 (deftest release-changes
-  (with-redefs [release/changes "nowhere/merged.edn"]
-    (doseq [dataset (entry-datasets)
-            :let [before (triples dataset)]]
-      (testing "a build between releases doesn't read the merged file"
-        (with-redefs [release/between-releases? true]
-          (bootstrap/make-release-changes! dataset)
-          (is (= before (triples dataset))
-              "and changes nothing")))
-      (testing "the build of a release stops when the file isn't there"
-        (with-redefs [release/between-releases? false]
-          (is (thrown? IOException (bootstrap/make-release-changes! dataset)))
-          (is (= before (triples dataset))))))))
+  (let [file    "test/change-files/real-data/fine.edn"
+        nowhere "nowhere/merged.edn"
+        changes (fn [between-releases? file]
+                  (with-redefs [release/between-releases? between-releases?]
+                    (bootstrap/release-changes file)))]
+    (testing "a build between releases reads no file"
+      (is (nil? (changes true file)))
+      (is (nil? (changes true nowhere))))
+    (testing "the build of a release reads the file that is set"
+      (is (seq (changes false file)))
+      (is (nil? (changes false nil))
+          "and has no merged changes when none is set"))
+    (testing "the build of a release stops at a file that it can't use"
+      (is (thrown? IOException (changes false nowhere)))
+      (is (thrown? ExceptionInfo
+                   (changes false
+                            "test/change-files/not-change-files/words.edn"))))))
+
+(deftest changes-between-releases
+  (doseq [dataset (entry-datasets)
+          :let [before (triples dataset)]]
+    (with-redefs [release/between-releases? true]
+      (bootstrap/make-release-changes!
+        dataset [{:add #{[:dn/entry-1 :ontolex/sense :dn/sense-2]}}])
+      (is (= before (triples dataset))
+          "a build between releases changes nothing"))))
 
 (deftest database-names
   (let [files       [(io/file "bootstrap/from/2026-10-02/dannet.zip")]
         label       (fn [s] [{:add #{[:dn/entry-1 :rdfs/label s]}}])
-        missing     #(throw (IOException. "nowhere/merged.edn"))
         named       (fn [between-releases? changes]
-                      (with-redefs [release/between-releases? between-releases?
-                                    bootstrap/release-changes changes]
-                        (bootstrap/->db-name files)))
+                      (with-redefs [release/between-releases? between-releases?]
+                        (bootstrap/->db-name files changes)))
         between     (partial named true)
         for-release (partial named false)]
-    (testing "between releases, the merged file is neither read nor counted"
-      (is (= (between #(label "hund"))
-             (between #(label "kat"))
-             (between missing))))
     (testing "the build of a release is named after its changes"
-      (is (not= (for-release #(label "hund")) (for-release #(label "kat"))))
-      (is (= (for-release #(label "hund")) (for-release #(label "hund"))))
-      (is (not= (for-release (constantly [])) (between missing))
-          "also when there are none")
-      (is (thrown? IOException (for-release missing))))
+      (is (not= (for-release (label "hund")) (for-release (label "kat"))))
+      (is (= (for-release (label "hund")) (for-release (label "hund"))))
+      (is (distinct? (for-release []) (for-release nil) (between nil))
+          "also when there are none, or no file is set"))
     (testing "another version of what a build reads renames the database"
       (doseq [version [#'release/to #'release/oewn-version
                        #'release/premon-version #'release/cor-version
                        #'release/cor-ext-version #'release/cor-sem-version]]
-        (is (not= (between missing)
-                  (with-redefs-fn {version "another"} #(between missing)))
+        (is (not= (between nil)
+                  (with-redefs-fn {version "another"} #(between nil)))
             (str version))))
     (testing "and so do other files"
-      (is (not= (between missing)
+      (is (not= (between nil)
                 (with-redefs [release/between-releases? true]
                   (bootstrap/->db-name
-                    [(io/file "bootstrap/from/2026-12-24/dannet.zip")])))))
+                    [(io/file "bootstrap/from/2026-12-24/dannet.zip")]
+                    nil)))))
     (testing "a build step without a hash stops the naming"
       (let [step  #'bootstrap/add-framenet!
             hash' (:hash (meta step))]
         (try
           (alter-meta! step dissoc :hash)
           (is (thrown-with-msg? ExceptionInfo #"has no hash"
-                                (between missing)))
+                                (between nil)))
           (finally
             (alter-meta! step assoc :hash hash')))))))
 
@@ -146,10 +154,12 @@ dn:word-2 ontolex:sense dn:sense-2 .")
                                 dataset [add-sense stale])))
         (is (= #{:dn/sense-1} (senses dataset)))))
     (doseq [dataset (entry-datasets)
+            none    [[] nil]
             :let [before (triples dataset)]]
       (testing "a release without changes changes nothing"
-        (bootstrap/apply-changes! dataset [])
-        (is (= before (triples dataset)))))
+        (bootstrap/apply-changes! dataset none)
+        (is (= before (triples dataset))
+            "whether its file is empty or no file is set")))
     (doseq [dataset (entry-datasets)]
       (testing "a change that makes an entry that the data has stops them all"
         (is (thrown-with-msg? ExceptionInfo #"the data already has"

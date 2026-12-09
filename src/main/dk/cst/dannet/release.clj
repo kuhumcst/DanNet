@@ -24,15 +24,6 @@
   then makes none of the changes of the next release."
   (= from to))
 
-(def changes
-  "Where the changes of the version being produced are: the merged file of
-  the changes repository (see dk.cst.dannet.change.repository).
-
-  Only the build of a release reads the file. It is in the checkout of the
-  repository beside the code while the repository is private. It then
-  becomes an address at a commit, which the build keeps a copy of on disk."
-  "../DanNet-changes/merged.edn")
-
 (def cor-version
   "The COR₁ edition the cor: graph is built from; named in the source file
   fetched from https://ordregister.dk/files/."

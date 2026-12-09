@@ -162,6 +162,14 @@ DanNet requires Java and Clojure's [official CLI tools](https://clojure.org/guid
 
 Most changes can be tried in the REPL without restarting the web service. Run the tests with `clojure -X:validate:test`, where the `:validate` alias adds the validators that the DMLex tests need.
 
+DanNet runs without a changes repository. If you have a checkout of one, the site can show the changes that are merged there on top of the release. Set the `DANNET_CHANGES` environment variable to its merged file before you start the nREPL:
+
+```shell
+DANNET_CHANGES=../DanNet-changes/merged.edn clojure -M:nrepl
+```
+
+The site makes the changes in memory when it starts, and the database stays the release.
+
 ### Testing a Release Build
 
 Using Docker (requires Docker daemon running):
@@ -234,8 +242,10 @@ When releasing a new version of the database:
 1. Set `to` in [dk.cst.dannet.release](src/main/dk/cst/dannet/release.clj) to the
    new version, leaving `from` on the release being bootstrapped from. The
    release-specific changes in `make-release-changes!` only run once the two
-   differ. The build then reads the merged changes from the place that
-   `changes` names there, so it needs the changes repository.
+   differ. The build then makes the merged changes of the file that the
+   `DANNET_CHANGES` environment variable names (see above). Check that it is
+   set: without it, the build logs a warning and the release gets no merged
+   changes.
 
 2. Build the database via REPL in `dk.cst.dannet.web.service`:
    ```clojure

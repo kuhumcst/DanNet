@@ -5,6 +5,7 @@
             [dk.cst.dannet.bad-files :as bad]
             [dk.cst.dannet.change :as change]
             [dk.cst.dannet.db.change :as db.change]
+            [dk.cst.dannet.prefix :as prefix]
             [dk.cst.dannet.test-util :as util]))
 
 (def ^:private g
@@ -131,6 +132,36 @@ dn:word-1 ontolex:canonicalForm [ ontolex:writtenRep \"hund\"@da ] .")]
         (run! #(db.change/apply-change! db %) removal)
         (is (empty? (theo/triples db '[:dn/word-1 :ontolex/canonicalForm _])))
         (is (empty? (theo/triples db ['_ :ontolex/writtenRep hunde])))))))
+
+(deftest layers
+  (let [db    (util/ttl->dataset "
+@prefix dn: <https://wordnet.dk/dannet/data/> .
+@prefix ontolex: <http://www.w3.org/ns/lemon/ontolex#> .
+dn:word-1 a ontolex:Word ;
+  ontolex:canonicalForm [ ontolex:writtenRep \"hund\"@da ] .")
+        forms (fn [db]
+                (set (map last (theo/triples
+                                 (theo/named-graph db prefix/dn-graph)
+                                 ['_ :ontolex/writtenRep '_]))))
+        {layer :db made :made} (db.change/layer db [hund->hunde])]
+    (is (= #{hunde} (forms layer))
+        "a layer has the changes")
+    (is (= #{hund} (forms db))
+        "and the db underneath doesn't")
+    (is (= [#{hunde}] (map #(set (map last (:add %))) made))
+        "the changes come back as they were made")
+    (testing "a layer on top of a layer"
+      (let [back  {:where   (:where hund->hunde)
+                   :retract (:add hund->hunde)
+                   :add     (:retract hund->hunde)}
+            upper (:db (db.change/layer layer [back]))]
+        (is (= #{hund} (forms upper)))
+        (is (= #{hunde} (forms layer))
+            "leaves the one underneath as it was")))
+    (testing "a change that can't be made stops the layer"
+      (is (thrown? clojure.lang.ExceptionInfo
+                   (db.change/layer db [hund->hunde hund->hunde]))))
+    (is (= #{hund} (forms db)))))
 
 (deftest pending-work
   (let [hunden        #rdf/langstring ["hunden" "da"]

@@ -1,8 +1,9 @@
 # Merged changes: what a site shows and what the editor works from
 
 This is a plan for the next step of phase 3 of the DanNet editor. It was
-written on 8 December 2026 and extended the day after. Step 1 was built on
-9 December 2026, and the rest is not built yet.
+written on 8 December 2026 and extended the day after. Step 1 and the first
+parts of step 2 were built on 9 December 2026, and the rest is not built
+yet.
 
 A change to DanNet is proposed as a change file, checked, and merged in the
 changes repository (see [the direction of phase 3](/doc/editor-phase-3-direction.md)).
@@ -361,9 +362,30 @@ The first thing to build is one page of one entity, served from the layer
 through the normal route, with a `dn:` value on it that can be edited.
 Everything else rests on that. If it doesn't hold, stop there.
 
-Built so far, on 9 December 2026: DanNet takes the Theophrastus that has
-`buffered`, and the check and the loading of a file make their layers with
-it. A check takes as long as before, 15 to 75 ms for the real change files.
+Built so far, on 9 December 2026:
+
+- **The layers of the check and the load.** DanNet takes the Theophrastus
+  that has `buffered`, and the check and the loading of a file make their
+  layers with it. A check takes as long as before, 15 to 75 ms for the real
+  change files.
+- **The layer on the site.** The database map of a site has its `:dn` graph,
+  and with merged changes on top also `:merged` (see `with-merged` in
+  web.instance). The five places read `:dn`, and what such a site keeps
+  from its data is built in memory. The word "faldereb", whose form a merged
+  change corrects, opens for editing on its page. With a trial merged file
+  that made a new sense, the sense had its own page and its synset got a new
+  label.
+- **The setting.** The site and the build get the merged file from the
+  `:changes` option, and the fixed path in `dk.cst.dannet.release` is gone.
+  The first version of the layer was on whenever the changes repository was
+  in the folder beside the code. That made the code know where a data
+  repository is, so it was replaced the same day. It cost one more rebuild
+  of the database, since the build takes the option.
+
+Not built yet: the merged file that names its files and its release, taking
+in a changed file without a restart, the check against the site's own list,
+the two size limits, the refusal of the exports, and what the editor says
+and does about merged changes.
 
 - **Theophrastus gets `buffered`** (see "A buffered db in Theophrastus").
   It replaces the three things that DanNet makes by hand today: the copy in
@@ -379,10 +401,15 @@ it. A check takes as long as before, 15 to 75 ms for the real change files.
   `dn:` graph out of `:dataset` today read `:dn`: the search index, the
   lookup of words, the removal, the reference counts and the load. Left
   alone, they would read the release without saying so.
-- **The layer is on by a setting,** and only while `to` equals `from`. A
-  build of a release has written the merged changes into the database, so a
-  layer on top would make them twice. When the setting is on and the merged
-  file isn't there, the site stops at its start and says why.
+- **A site shows the merged changes when a setting names their file,** and
+  only while `to` equals `from`. A build of a release has written the merged
+  changes into the database, so a layer on top would make them twice. The
+  setting is the `:changes` option of the site, which comes from the
+  `DANNET_CHANGES` environment variable. A file that is set and isn't there,
+  or can't be read, stops the site at its start.
+- **DanNet runs without a changes repository.** Nothing in the code says
+  where one is. Without the setting, the site shows the release, and the
+  build of a release logs a warning and makes no merged changes.
 - **The check keeps starting from the release.** Its base is the one in the
   request, also when that is empty, or the site's own merged list when the
   request has no base at all. The check job always sends one, and the editor
@@ -405,9 +432,9 @@ it. A check takes as long as before, 15 to 75 ms for the real change files.
   layer, and doesn't read or write `db/cache/` (see wrong turn 18). That is
   about 3 seconds when the site starts and after each merge.
 - **The site makes its layer again when the merged file has changed.** It
-  reads the file once a minute, from the checkout of the changes repository
-  beside the code, and compares it with the list that its layer was made
-  from. A merge reaches your computer when you pull that checkout. The new
+  reads the file that the setting names once a minute and compares it with
+  the list that its layer was made from. A merge reaches your computer when
+  you pull the checkout of the changes repository. The new
   layer is made beside the old one and swapped in when it is ready, with
   what the site keeps from its data. A request that began on the old layer
   ends on it. The pages that are kept in memory are emptied, or they would
@@ -697,7 +724,7 @@ site builds these structures in memory and leaves the folder alone.
 | Question | My suggestion |
 | --- | --- |
 | May Theophrastus get `buffered`? | Yes. It is built and tested there, uncommitted. Without it, step 2 needs wrong turn 6. |
-| Is the layer on by default on your computer? | By a setting that your start of the site turns on. Off elsewhere, so a checkout without the changes repository still starts. |
+| Is the layer on by default on your computer? | No. Decided on 9 December 2026: the link to a changes repository is a setting, `DANNET_CHANGES`, and DanNet runs without one. |
 | Does the merged file become a map that names its files? | Yes. The reader takes a map already, and two parts of step 2 need the names. |
 | Where does the merged file get the name of its release? | From the newest folder in `released/`, which then needs a folder for 2 October 2026. Moving the files at a release changes the name too, so it can't be forgotten. |
 | What sets off a new layer? | The site reads the merged file once a minute. No webhook (wrong turn 17). |

@@ -14,7 +14,9 @@
             [dk.cst.dannet.prefix :as prefix]
             [dk.cst.dannet.release :as release]
             [dk.cst.dannet.similarity :as sim]
+            [dk.cst.dannet.change.repository :as repository]
             [dk.cst.dannet.db.bootstrap :as bootstrap]
+            [dk.cst.dannet.db.change :as db.change]
             [dk.cst.dannet.db.shapes :as shapes]
             [dk.cst.dannet.db.query :as q]
             [dk.cst.dannet.db.query.operation :as op]
@@ -25,24 +27,57 @@
            [java.util Collections]))
 
 (def dannet-opts
+  "The options of the site, which are those of bootstrap/->dannet.
+
+  Its :changes is the merged file of a changes repository, taken from the
+  DANNET_CHANGES environment variable. Without one, the site shows its
+  release and a release is built without merged changes."
   (atom {:db-type     :tdb2
          :db-path     "db/tdb2"
          :input-dir   (release/version-dir release/from)
-         :schema-uris prefix/schema-uris}))
+         :schema-uris prefix/schema-uris
+         :changes     (not-empty (System/getenv "DANNET_CHANGES"))}))
+
+(defn merged-changes
+  "The changes that are merged since the release, read from `file`, the
+  merged file of a changes repository, or nil when the site shows none.
+
+  A site shows none without a `file`, and none while a release is being
+  produced, since the build of a release writes them to the database. Throws
+  when `file` isn't there or isn't a change file."
+  [file]
+  (when (and file release/between-releases?)
+    (repository/file-changes file)))
+
+(defn with-merged
+  "The db map `dannet` with the `changes` that are merged since its release
+  made on top in memory (see db.change/layer), with the schemas of
+  `schema-uris` for inference.
+
+  Its :dn graph, its :base union and its :inference db have the changes, and
+  its :merged is the changes themselves. Its :dataset stays the database,
+  which holds the release."
+  [{:keys [dataset] :as dannet} schema-uris changes]
+  (assoc (bootstrap/dataset->db (:db (db.change/layer dataset changes))
+                                schema-uris)
+    :dataset dataset
+    :merged changes))
 
 ;; build-db! is a named fn (not inlined in the delay) so reset-db! can swap in a
 ;; fresh delay to force a rebuild; a realised delay otherwise caches forever.
 (defn build-db!
-  "Realise the DanNet database from the current dannet-opts. With `refetch?`,
-  wipe the stale/version-bound datasets and re-fetch the required versions
-  first."
+  "Realise the DanNet database from the current dannet-opts, with the merged
+  changes on top when the site shows them (see merged-changes). With
+  `refetch?`, wipe the stale/version-bound datasets and re-fetch the required
+  versions first."
   [refetch?]
   (let [opts (assoc @dannet-opts :refetch? refetch?)]
     (sparql/reset-cache!)
     (tel/trace! {:id      :dannet.graph/build-db
                  :run-val :elided
                  :data    {:opts opts}}
-                (let [dannet (bootstrap/->dannet opts)]
+                (let [merged (merged-changes (:changes opts))
+                      dannet (bootstrap/->dannet opts)]
                   ;; Non-fatal SHACL check, run async to stay off the boot
                   ;; critical path; logs a summary via Telemere. Skipped without
                   ;; an input dir, i.e. under --no-bootstrap: the check walks the
@@ -54,10 +89,20 @@
                         (shapes/validate-db dannet)
                         (catch Exception e
                           (tel/error! {:id :dannet.shapes/validate-error} e)))))
-                  dannet))))
+                  (tel/log! {:level :info
+                             :id    :dannet.graph/merged-changes
+                             :data  {:file  (:changes opts)
+                                     :count (some-> merged count)}}
+                            (if merged
+                              "Showing the merged changes on top of the release"
+                              "Showing the release without merged changes"))
+                  (if merged
+                    (with-merged dannet (:schema-uris opts) merged)
+                    dannet)))))
 
 (defonce ^{:doc "Delay of the DanNet database: a map of Theophrastus dbs, the
-:dataset, its asserted :base union and the :inference db."}
+:dataset, the :dn graph, the asserted :base union and the :inference db. With
+merged changes on top, all but the :dataset have them (see with-merged)."}
   db
   (delay (build-db! false)))
 
@@ -107,13 +152,18 @@
 (defn- ->derived
   "Delay of the derived structure `nm`: read from the on-disk cache when one
   exists, otherwise built with `build` and written to the cache. `attach` adds
-  the uncached parts (memoised fns)."
+  the uncached parts (memoised fns).
+
+  With merged changes on top, the structure is built in memory. The cache
+  belongs to the release, so it is neither read nor written then."
   [nm build attach]
   (delay
-    (attach (or (read-cache (cache-file nm))
-                (let [x (build)]
-                  (write-cache! (cache-file nm) x)
-                  x)))))
+    (attach (if (:merged @db)
+              (build)
+              (or (read-cache (cache-file nm))
+                  (let [x (build)]
+                    (write-cache! (cache-file nm) x)
+                    x))))))
 
 (defn- build-hypernym-graph
   "Build the cached part of `hypernym-graph` from the base graph."
@@ -216,9 +266,8 @@
   "Build `search-index`: the sorted search strings and their entries for every
   DanNet written representation and COR word form."
   []
-  (let [dataset (:dataset @db)
-        words   (->> (theo/q (theo/named-graph dataset prefix/dn-graph)
-                             op/written-representations)
+  (let [{:keys [dataset dn]} @db
+        words   (->> (theo/q dn op/written-representations)
                      (into #{} (map '?writtenRep))
                      (map str))
         forms   (->> (theo/q (theo/named-graph dataset prefix/cor-graph)
@@ -350,7 +399,8 @@ lemma, capped at 200 items."}
   "Realise the derived structures from the on-disk cache, then rebuild each
   from the database, replacing the cached one and refreshing its cache."
   []
-  (let [cached? (.exists (cache-dir))]
+  (let [cached? (and (.exists (cache-dir))
+                     (not (:merged @db)))]
     (doseq [[v] derived]
       @@v)
     (when cached?

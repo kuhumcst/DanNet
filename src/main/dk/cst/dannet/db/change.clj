@@ -14,7 +14,9 @@
             [dk.cst.theophrastus.convert :as convert]
             [dk.cst.theophrastus.term :as term]
             [dk.cst.theophrastus.txn :as txn]
-            [dk.cst.dannet.change :as change])
+            [dk.cst.dannet.change :as change]
+            [dk.cst.dannet.db.derived :as derived]
+            [dk.cst.dannet.prefix :as prefix])
   (:import [org.apache.jena.graph Triple]
            [org.apache.jena.query Query]
            [org.apache.jena.sparql.syntax ElementTriplesBlock]))
@@ -226,6 +228,21 @@
       (theo/retract! db (vec retract))
       (theo/transact! db (vec add))
       plain)))
+
+(defn layer
+  "A buffered db of `db`, a db of a Dataset, with the `changes` made in its
+  dn: graph in order (see apply-change!), and with the values that the
+  release build derives from them (see derived/derive!). Returns a map of
+  the :db and of the plain changes that were :made.
+
+  `db` itself doesn't change, since a buffered db keeps what is written to
+  it in memory."
+  [db changes]
+  (let [layer (theo/buffered db)
+        dn    (theo/named-graph layer prefix/dn-graph)
+        made  (mapv #(apply-change! dn %) changes)]
+    (derived/derive! dn made)
+    {:db layer :made made}))
 
 (defn- place
   "The place of the blank `node` in the graph `g`, as change/locate-nodes

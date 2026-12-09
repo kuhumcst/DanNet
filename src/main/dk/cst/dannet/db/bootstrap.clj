@@ -191,12 +191,13 @@
           [?synset :dns/shortLabel ?shortLabel])))))
 
 (defn release-changes
-  "The changes of this release (see dk.cst.dannet.change), read from the
-  merged file of the changes repository at release/changes. Throws when the
-  file isn't there or isn't a change file, since a build without its changes
-  looks like any other."
-  []
-  (repository/file-changes release/changes))
+  "The merged changes that the build of a release makes, read from `file`,
+  the merged file of a changes repository (see dk.cst.dannet.change).
+  Returns nil between releases and when there is no `file`. Throws when
+  `file` isn't there or isn't a change file."
+  [file]
+  (when (and file (not release/between-releases?))
+    (repository/file-changes file)))
 
 (h/defn apply-changes!
   "Make the `changes` in the dn: graph of `dataset`, in order and in one
@@ -259,14 +260,15 @@
                    }")))
 
 (h/defn make-release-changes!
-  "Apply the changes that produce this release, i.e. deletions and additions
-  to either of the export datasets.
+  "Apply the changes that produce this release to `dataset`, i.e. deletions
+  and additions to either of the export datasets. The merged `changes` are
+  among them (see release-changes).
 
   Nothing runs while `to` equals `from`: the database then reproduces the
   release it was bootstrapped from and must stay faithful to it. Setting `to`
   cuts a release and enables the changes below, which are cleared out once that
   release has shipped."
-  [dataset]
+  [dataset changes]
   (when-not release/between-releases?
     (t/log! {:level :info
              :id    :dannet.bootstrap/release-changes
@@ -274,7 +276,11 @@
             "Applying release changes")
 
     ;; ==== Changes for this particular release. ====
-    (apply-changes! dataset (release-changes))
+    (when-not changes
+      (t/log! {:level :warn
+               :id    :dannet.bootstrap/no-merged-changes}
+              "No changes file is set, so the release gets no merged changes"))
+    (apply-changes! dataset changes)
     (retype-long-literals! dataset)
 
     ;; ==== Derived data, regenerated for every release. NOT cleared out. ====
@@ -326,14 +332,16 @@
                    :transitive-closure-caching? true}))
 
 (defn dataset->db
-  "The DanNet db map of the `dataset` db: the :dataset itself, the :base union
-  of its named graphs, and the :inference db, which infers with the schemas
-  of `schema-uris` when they are provided and is the :base db otherwise.
+  "The DanNet db map of the `dataset` db: the :dataset itself, its :dn graph,
+  the :base union of its named graphs, and the :inference db, which infers
+  with the schemas of `schema-uris` when they are provided and is the :base
+  db otherwise.
 
   The SPARQL endpoint queries the :base db, since inference is opt-in there."
   [dataset & [schema-uris]]
   (let [base (theo/union-graph dataset)]
     {:dataset   dataset
+     :dn        (theo/named-graph dataset prefix/dn-graph)
      :base      base
      :inference (if schema-uris
                   (let [schema (db/->schema-model schema-uris)]
@@ -447,14 +455,14 @@
                       {:var v}))))
 
 (defn ->db-name
-  "The name of the database that is built from the release `files`: a hash
-  of the files, and one of the code and the values that the build uses.
+  "The name of the database that is built from the release `files` and the
+  merged `changes` (see release-changes): a hash of the files, and a hash
+  of the changes with the code and the values that the build uses.
 
-  The changes of a release, and the code that only they need, count for the
-  build of a release alone (see release/between-releases?). Any other
-  database is named after the release that it holds, so a merge renames
-  nothing."
-  [files]
+  The code that only a release needs counts for the build of a release
+  alone (see release/between-releases?). Any other database is named after
+  the release that it holds, so a merge renames nothing."
+  [files changes]
   (let [code         [#'import-release-zips!
                       #'add-open-english-wordnet!
                       #'add-open-english-wordnet-labels!
@@ -488,9 +496,7 @@
                         #'derived/in-scheme
                         #'derived/synset-labels
                         #'derived/evoked-synsets
-                        #'derived/write!])
-        changes      (when-not release/between-releases?
-                       (release-changes))]
+                        #'derived/write!])]
     (str (h/pos-hash files)
          "-"
          (h/pos-hash [(mapv form-hash (concat code release-code))
@@ -506,8 +512,10 @@
     :db-type     - :tdb2 or :in-mem; defaults to :in-mem
     :db-path     - where to persist the TDB2 data and the build log
     :schema-uris - the schemas behind the inference model
+    :changes     - the merged file of a changes repository, whose changes
+                   the build of a release makes (see release-changes)
     :refetch?    - first wipe and re-download the release files in input-dir"
-  [& {:keys [^File input-dir db-path db-type schema-uris refetch?]
+  [& {:keys [^File input-dir db-path db-type schema-uris changes refetch?]
       :or   {db-type :in-mem} :as opts}]
   (let [log-path (str db-path "/log.txt")]
     (if input-dir
@@ -515,7 +523,8 @@
       (let [_              (prepare-input-dir! input-dir refetch?)
             files          (->> (file-seq input-dir)
                                 (filter #(re-find #"\.zip$" (.getName ^File %))))
-            db-name        (->db-name files)
+            merged         (release-changes changes)
+            db-name        (->db-name files merged)
             full-db-path   (str db-path "/" db-name)
             ;; Written as the final build step below; a directory without it
             ;; is a partial build (e.g. an exception mid-build) and is rebuilt.
@@ -560,7 +569,7 @@
               ;; changes marks it.
               (add-framenet! dataset)
 
-              (make-release-changes! dataset)
+              (make-release-changes! dataset merged)
 
               ;; Runs after the release changes so that the dataset
               ;; statistics reflect the data actually being exported.

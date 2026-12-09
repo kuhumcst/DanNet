@@ -26,7 +26,6 @@
             [dk.cst.theophrastus.txn :as txn]
             [dk.cst.dannet.db :as db]
             [dk.cst.dannet.db.change :as db.change]
-            [dk.cst.dannet.db.derived :as derived]
             [dk.cst.dannet.prefix :as prefix]
             [taoensso.telemere :as t])
   (:import [java.util.concurrent TimeoutException]
@@ -304,12 +303,11 @@
   against the editorial shapes, without writing anything, in a read
   transaction. Returns the same result map as `validate`.
 
-  The changes are made in order on a copy in memory of the dn: graph (see
-  db.change/apply-change!), so each has to match exactly once in the graph
-  that the ones before it leave. The copy then gets the values that the
-  release build derives (see derived/derive!). Then every node that the
-  changes touch is validated in the union of the graphs. A result that a
-  node already had before the changes is left out.
+  The changes are made in order on a layer in memory over `db` (see
+  db.change/layer), so each has to match exactly once in the graph that the
+  ones before it leave. Then every node that the changes touch is validated
+  in the union of the graphs. A result that a node already had before the
+  changes is left out.
 
   The changes of `base` are made first, in the same way, and aren't
   validated. They are changes that are accepted already, e.g. the ones
@@ -326,15 +324,9 @@
   ([{:keys [prefixes] :as db} base changes deadline]
    (txn/with-read-transaction db
      (let [shapes  @editorial-shapes
-           ;; one buffered db holds the base, and one on top of it the changes
-           based   (theo/buffered db)
-           base-dn (theo/named-graph based prefix/dn-graph)
-           _       (->> (mapv #(db.change/apply-change! base-dn %) base)
-                        (derived/derive! base-dn))
-           changed (theo/buffered based)
-           dn      (theo/named-graph changed prefix/dn-graph)
-           made    (mapv #(db.change/apply-change! dn %) changes)
-           _       (derived/derive! dn made)
+           ;; one layer holds the base, and one on top of it the changes
+           based   (:db (db.change/layer db base))
+           {changed :db made :made} (db.change/layer based changes)
            before  (theo/union-graph based)
            after   (theo/union-graph changed)
            found   (fn [db node]

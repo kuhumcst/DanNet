@@ -92,11 +92,9 @@
               (assoc ctx
                 :content
                 {:words (when (not-empty lemma)
-                          (let [{:keys [dataset inference]} @instance/db]
+                          (let [{:keys [dn inference]} @instance/db]
                             (->> (prefix-lemmas lemma)
-                                 (search/words
-                                   (theo/named-graph dataset prefix/dn-graph)
-                                   inference)
+                                 (search/words dn inference)
                                  (take 30))))})))})
 
 (def entry-ic
@@ -131,13 +129,10 @@
   {:name  ::removal
    :enter (fn [ctx]
             (let [id (some-> (query-param ctx :id) (prefix/qname->kw))
-                  {:keys [dataset inference]} @instance/db
+                  {:keys [dn inference]} @instance/db
                   {:keys [orphans] :as removal}
                   (when id
-                    (db.change/removal-parts
-                      (theo/named-graph dataset prefix/dn-graph)
-                      id
-                      removal-rules))
+                    (db.change/removal-parts dn id removal-rules))
                   parts   (cons removal (vals orphans))
                   triples (mapcat :triples parts)]
               (assoc ctx
@@ -159,11 +154,8 @@
             (let [ids (some->> (query-param ctx :ids)
                                (re-seq #"[^,]+")
                                (map prefix/qname->kw))
-                  {:keys [dataset inference]} @instance/db
-                  counts (db.change/references
-                           (theo/named-graph dataset prefix/dn-graph)
-                           ids
-                           removal-rules)]
+                  {:keys [dn inference]} @instance/db
+                  counts (db.change/references dn ids removal-rules)]
               (assoc ctx
                 :content
                 {:references counts
@@ -293,8 +285,7 @@
   check answers (see limited)."
   {:name  ::load
    :enter (fn [{:keys [request] :as ctx}]
-            (let [{:keys [dataset inference]} @instance/db
-                  g      (theo/named-graph dataset prefix/dn-graph)
+            (let [{g :dn inference :inference} @instance/db
                   answer (limited
                            request
                            (fn [file _]

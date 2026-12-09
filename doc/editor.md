@@ -204,6 +204,15 @@ would derive and validates every resource that the changes touch. It leaves
 out the problems that a resource already had, so you only see what your
 changes break.
 
+The check always starts from the release in the database. The pages are
+another matter. When the `DANNET_CHANGES` environment variable names the
+merged file of a changes repository, the site shows the release with the
+merged changes on top. It makes them in memory when it starts (see
+`with-merged` in [web.instance](/src/main/dk/cst/dannet/web/instance.clj)),
+so the database itself stays the release. The editor's lookups and the
+loading of a file read that same data. Without the variable, the site shows
+the release.
+
 The body of the request can also be a map of the `:changes` and a `:base`.
 The server makes the changes of the base first and doesn't validate them.
 They are changes that are accepted already, e.g. the ones merged since the
