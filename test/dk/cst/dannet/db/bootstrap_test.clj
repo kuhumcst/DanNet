@@ -1,13 +1,15 @@
 (ns dk.cst.dannet.db.bootstrap-test
-  "Tests for the changes that a release build makes."
-  (:require [clojure.test :refer [deftest is testing]]
+  "Tests for the build of a database: its name, and the changes that the
+  build of a release makes."
+  (:require [clojure.java.io :as io]
+            [clojure.test :refer [deftest is testing]]
             [dk.cst.theophrastus :as theo]
-            [dk.cst.dannet.change :as change]
             [dk.cst.dannet.db.bootstrap :as bootstrap]
             [dk.cst.dannet.prefix :as prefix]
             [dk.cst.dannet.release :as release]
             [dk.cst.dannet.test-util :as util])
   (:import [clojure.lang ExceptionInfo]
+           [java.io IOException]
            [org.apache.jena.tdb2 TDB2Factory]))
 
 (def entry
@@ -59,27 +61,74 @@ dn:word-2 ontolex:sense dn:sense-2 .")
   (set (map last (theo/triples (theo/named-graph dataset prefix/dn-graph)
                                [:dn/entry-1 :ontolex/sense '_]))))
 
+(defn triples
+  "Every triple in the dn: graph of `dataset`."
+  [dataset]
+  (set (theo/triples (theo/named-graph dataset prefix/dn-graph) '[_ _ _])))
+
 (deftest release-changes
-  (is (empty? (mapcat change/problems (bootstrap/release-changes)))
-      "every change of this release is well-formed")
-  (is (empty? (change/temporary-ids (bootstrap/release-changes)))
-      "and none has a temporary ID")
-  ;; The build stops at each of these too, a few minutes in.
-  (is (empty? (for [[entry n] (frequencies (mapcat change/made
-                                                   (bootstrap/release-changes)))
-                    :when (> n 1)]
-                entry))
-      "and no entry is made twice")
   (with-redefs [release/changes "nowhere/merged.edn"]
-    (is (thrown? java.io.IOException (bootstrap/release-changes))
-        "a build stops when its changes aren't there")))
+    (doseq [dataset (entry-datasets)
+            :let [before (triples dataset)]]
+      (testing "a build between releases doesn't read the merged file"
+        (with-redefs [release/between-releases? true]
+          (bootstrap/make-release-changes! dataset)
+          (is (= before (triples dataset))
+              "and changes nothing")))
+      (testing "the build of a release stops when the file isn't there"
+        (with-redefs [release/between-releases? false]
+          (is (thrown? IOException (bootstrap/make-release-changes! dataset)))
+          (is (= before (triples dataset))))))))
+
+(deftest database-names
+  (let [files       [(io/file "bootstrap/from/2026-10-02/dannet.zip")]
+        label       (fn [s] [{:add #{[:dn/entry-1 :rdfs/label s]}}])
+        missing     #(throw (IOException. "nowhere/merged.edn"))
+        named       (fn [between-releases? changes]
+                      (with-redefs [release/between-releases? between-releases?
+                                    bootstrap/release-changes changes]
+                        (bootstrap/->db-name files)))
+        between     (partial named true)
+        for-release (partial named false)]
+    (testing "between releases, the merged file is neither read nor counted"
+      (is (= (between #(label "hund"))
+             (between #(label "kat"))
+             (between missing))))
+    (testing "the build of a release is named after its changes"
+      (is (not= (for-release #(label "hund")) (for-release #(label "kat"))))
+      (is (= (for-release #(label "hund")) (for-release #(label "hund"))))
+      (is (not= (for-release (constantly [])) (between missing))
+          "also when there are none")
+      (is (thrown? IOException (for-release missing))))
+    (testing "another version of what a build reads renames the database"
+      (doseq [version [#'release/to #'release/oewn-version
+                       #'release/premon-version #'release/cor-version
+                       #'release/cor-ext-version #'release/cor-sem-version]]
+        (is (not= (between missing)
+                  (with-redefs-fn {version "another"} #(between missing)))
+            (str version))))
+    (testing "and so do other files"
+      (is (not= (between missing)
+                (with-redefs [release/between-releases? true]
+                  (bootstrap/->db-name
+                    [(io/file "bootstrap/from/2026-12-24/dannet.zip")])))))
+    (testing "a build step without a hash stops the naming"
+      (let [step  #'bootstrap/add-framenet!
+            hash' (:hash (meta step))]
+        (try
+          (alter-meta! step dissoc :hash)
+          (is (thrown-with-msg? ExceptionInfo #"has no hash"
+                                (between missing)))
+          (finally
+            (alter-meta! step assoc :hash hash')))))))
 
 (deftest applying-changes
   (let [add-sense     {:add #{[:dn/entry-1 :ontolex/sense :dn/sense-2]}}
         replace-sense {:retract #{[:dn/entry-1 :ontolex/sense :dn/sense-2]}
                        :add     #{[:dn/entry-1 :ontolex/sense :dn/sense-3]}}
         remove-label  {:retract #{[:dn/entry-1 :rdfs/label "hund"]}}
-        stale         {:retract #{[:dn/entry-1 :rdfs/label "kat"]}}]
+        stale         {:retract #{[:dn/entry-1 :rdfs/label "kat"]}}
+        again         {:add #{[:dn/entry-1 :rdf/type :ontolex/LexicalEntry]}}]
     (doseq [dataset (entry-datasets)]
       (testing "the changes are made in order"
         (bootstrap/apply-changes! dataset [add-sense replace-sense])
@@ -95,6 +144,17 @@ dn:word-2 ontolex:sense dn:sense-2 .")
         (is (thrown-with-msg? ExceptionInfo #"doesn't have what this change removes"
                               (bootstrap/apply-changes!
                                 dataset [add-sense stale])))
+        (is (= #{:dn/sense-1} (senses dataset)))))
+    (doseq [dataset (entry-datasets)
+            :let [before (triples dataset)]]
+      (testing "a release without changes changes nothing"
+        (bootstrap/apply-changes! dataset [])
+        (is (= before (triples dataset)))))
+    (doseq [dataset (entry-datasets)]
+      (testing "a change that makes an entry that the data has stops them all"
+        (is (thrown-with-msg? ExceptionInfo #"the data already has"
+                              (bootstrap/apply-changes!
+                                dataset [add-sense again])))
         (is (= #{:dn/sense-1} (senses dataset)))))))
 
 (deftest temporary-ids

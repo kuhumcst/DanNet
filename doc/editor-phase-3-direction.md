@@ -302,15 +302,6 @@ What is left before it works on GitHub:
 - **Make it public,** once the workflows have run there. The release build
   can't fetch from a private repository (piece 7).
 - **Deploy the check** (piece 5) to production, which the check job calls.
-- **Leave the changes that a site has already out of the base.** The check
-  job sends every merged change as the base, and the site makes them on top
-  of its data. But a site that is built from this code has the merged
-  changes in its data already, since the build makes them whenever a release
-  is in progress. The base then fails at its first change. This showed on
-  8 December 2026, when the two real change files moved into the repository.
-  "The direction" above says that a server shows the last release, and the
-  build doesn't work that way. Either the check leaves out the changes that
-  its site was built with, or a site's database stops at the release.
 - **Protect the main branch,** so that only a pull request with a passed
   check can be merged. Two settings matter:
   - *Branches have to be up to date before a merge.* A check runs when a
@@ -338,6 +329,13 @@ that were in `resources/changes/` are in `changes/` of that folder,
 named after the times of their commits. The build reads the same twelve
 changes as before, so the database keeps its name.
 
+Since 9 December 2026 only the build of a release reads the file. A database
+that is built between releases holds the last release, without the merged
+changes. Before that, a site that was built from source had them in its
+data, and the check of a pull request failed there: it makes every merged
+change as its base, and the first one was made already (see
+[the plan for merged changes](/doc/editor-phase-3-merged-changes.md)).
+
 One file has a second use: production runs from a jar, and a folder inside a
 jar can't be listed, so the build as piece 1 left it only worked from source.
 
@@ -348,9 +346,9 @@ What is left:
   in new merges is a change of one line.
 - **Keep a copy on disk,** beside the other datasets and named after the
   commit, as the build does for the English datasets (`download-to-file!`).
-  A start of the site then doesn't need GitHub.
-- **Do both before this branch goes to `master`.** The tests on GitHub and the
-  production image have no folder beside the code.
+  The build of a release can then be repeated without GitHub.
+- **Neither holds this branch back.** The tests and a site need no folder
+  beside the code, since only the build of a release reads the file.
 - **Pin the code.** The changes repository names the commit of DanNet's code
   that a release is built with, so a change in the code can't change the data
   unnoticed.

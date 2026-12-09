@@ -2,8 +2,8 @@
   "Build the DanNet database from the files of the release it is bootstrapped
   from (release/from); ->dannet is the entry point.
 
-  The h/defn forms and values listed in fn-hashes in ->dannet are hashed into
-  the database name, so changing their code or docstrings triggers a rebuild,
+  The h/defn forms and the values listed in ->db-name are hashed into the
+  database name, so changing their code or docstrings triggers a rebuild,
   while comments do not; a new build step must also be listed there. Inverse
   relations are not asserted but inferred by `reasoner`."
   (:require [clojure.java.io :as io]
@@ -267,7 +267,7 @@
   cuts a release and enables the changes below, which are cleared out once that
   release has shipped."
   [dataset]
-  (when (not= release/from release/to)
+  (when-not release/between-releases?
     (t/log! {:level :info
              :id    :dannet.bootstrap/release-changes
              :data  {:from release/from :to release/to}}
@@ -436,6 +436,67 @@
                          changefn)
         (zip/delete-file ttl-file)))))
 
+(declare ->dannet)
+
+(defn- form-hash
+  "The hash of the form of the h/defn var `v`. Throws when it has none, since
+  a change to its code would then leave the name of the database as it was."
+  [v]
+  (or (:hash (meta v))
+      (throw (ex-info (str v " has no hash; define it with h/defn")
+                      {:var v}))))
+
+(defn ->db-name
+  "The name of the database that is built from the release `files`: a hash
+  of the files, and one of the code and the values that the build uses.
+
+  The changes of a release, and the code that only they need, count for the
+  build of a release alone (see release/between-releases?). Any other
+  database is named after the release that it holds, so a merge renames
+  nothing."
+  [files]
+  (let [code         [#'import-release-zips!
+                      #'add-open-english-wordnet!
+                      #'add-open-english-wordnet-labels!
+                      #'add-framenet!
+                      #'premon/premon-index
+                      #'premon/source-triples
+                      #'md/add-dataset-statistics!
+                      #'md/metadata
+                      #'md/update-metadata!
+                      #'->dannet]
+        ;; The hashes of the code don't cover the values that it reads, so a
+        ;; version bump also renames the db.
+        values       [premon/fe-status
+                      premon/frame-relations
+                      premon/fe-relations
+                      prefix/schemas
+                      release/to
+                      release/oewn-version
+                      release/premon-version
+                      release/cor-version
+                      release/cor-ext-version
+                      release/cor-sem-version]
+        release-code (when-not release/between-releases?
+                       [#'make-release-changes!
+                        #'apply-changes!
+                        #'retype-long-literals!
+                        #'add-in-scheme!
+                        #'regenerate-synset-labels!
+                        #'regenerate-short-labels!
+                        #'regenerate-evoked-synsets!
+                        #'derived/in-scheme
+                        #'derived/synset-labels
+                        #'derived/evoked-synsets
+                        #'derived/write!])
+        changes      (when-not release/between-releases?
+                       (release-changes))]
+    (str (h/pos-hash files)
+         "-"
+         (h/pos-hash [(mapv form-hash (concat code release-code))
+                      values
+                      changes]))))
+
 (h/defn ->dannet
   "Create the DanNet db map from the release files in `input-dir`, reusing a
   completed build with the same db-name.
@@ -454,43 +515,7 @@
       (let [_              (prepare-input-dir! input-dir refetch?)
             files          (->> (file-seq input-dir)
                                 (filter #(re-find #"\.zip$" (.getName ^File %))))
-            fn-hashes      [(:hash (meta #'add-open-english-wordnet!))
-                            (:hash (meta #'add-open-english-wordnet-labels!))
-                            (:hash (meta #'add-framenet!))
-                            (:hash (meta #'premon/premon-index))
-                            (:hash (meta #'premon/source-triples))
-                            (hash premon/fe-status)
-                            (hash premon/frame-relations)
-                            (hash premon/fe-relations)
-                            (:hash (meta #'make-release-changes!))
-                            (hash (release-changes))
-                            (:hash (meta #'apply-changes!))
-                            (:hash (meta #'retype-long-literals!))
-                            (:hash (meta #'derived/in-scheme))
-                            (:hash (meta #'derived/synset-labels))
-                            (:hash (meta #'derived/evoked-synsets))
-                            (:hash (meta #'derived/write!))
-                            (:hash (meta #'add-in-scheme!))
-                            (:hash (meta #'regenerate-synset-labels!))
-                            (:hash (meta #'regenerate-short-labels!))
-                            (:hash (meta #'regenerate-evoked-synsets!))
-                            (:hash (meta #'md/add-dataset-statistics!))
-                            (:hash (meta #'md/metadata))
-                            (:hash (meta #'md/update-metadata!))
-                            (:hash (meta #'->dannet))
-                            (:hash (meta #'import-release-zips!))
-                            (hash prefix/schemas)
-                            ;; The hashes above cover code, not the values it
-                            ;; reads, so a version bump also renames the db.
-                            release/to
-                            release/oewn-version
-                            release/premon-version
-                            release/cor-version
-                            release/cor-ext-version
-                            release/cor-sem-version]
-            files-hash     (h/pos-hash files)
-            bootstrap-hash (h/pos-hash fn-hashes)
-            db-name        (str files-hash "-" bootstrap-hash)
+            db-name        (->db-name files)
             full-db-path   (str db-path "/" db-name)
             ;; Written as the final build step below; a directory without it
             ;; is a partial build (e.g. an exception mid-build) and is rebuilt.

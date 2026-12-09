@@ -1,8 +1,8 @@
 # Merged changes: what a site shows and what the editor works from
 
 This is a plan for the next step of phase 3 of the DanNet editor. It was
-written on 8 December 2026 and extended the day after, and nothing in it is
-built yet.
+written on 8 December 2026 and extended the day after. Step 1 was built on
+9 December 2026, and the rest is not built yet.
 
 A change to DanNet is proposed as a change file, checked, and merged in the
 changes repository (see [the direction of phase 3](/doc/editor-phase-3-direction.md)).
@@ -33,7 +33,7 @@ merges by itself, and one server for readers and editors.
 - **What people see.** Three layers: the release, the merged changes and
   your own pending changes. Edit mode off shows the first, and edit mode on
   shows all three.
-- **The plan.** Four steps. The first, set for 9 December 2026, makes a
+- **The plan.** Four steps. The first, built on 9 December 2026, makes a
   database built from source hold the release, which repairs the check. The
   second gives an editing site the layer and keeps it current. The third
   puts both views in one server, before others are invited. The fourth can
@@ -255,8 +255,8 @@ from the development computer.
 
 ### Step 1: a database built from source holds the release
 
-This is the next step to build, set for 9 December 2026. It repairs the
-check and removes the need for the changes repository when a site is built.
+This step was built on 9 December 2026. It repairs the check and removes the
+need for the changes repository when a site is built.
 
 - **`to` equals `from` between releases.** `to` in `release.clj` becomes
   `"2026-10-02"`. Setting it to a new version is what produces a release, as
@@ -267,22 +267,29 @@ check and removes the need for the changes repository when a site is built.
   `apply-changes!`, `retype-long-literals!`, `add-in-scheme!`, the
   `regenerate-` functions and the four functions of db.derived. `->dannet`
   then doesn't read the merged file at all. Without this, step 2 would
-  rebuild the same database each time it touches db.derived.
+  rebuild the same database each time it touches db.derived. The naming is
+  a function of its own, `->db-name`, which stops at a build step that has
+  no hash.
 - **The test of the merged file loses three claims and keeps one.** The
   check refuses a change of the wrong form, the merge job gives the IDs, and
   the build stops at a temporary ID or at an entry that exists. "A build
   stops when its changes aren't there" stays, and it needs no folder beside
-  the code.
+  the code. The test of the build got one case for an entry that exists,
+  which only the data of the merged file had shown before.
 - **One case more in the local run of the workflows:** the two real change
   files as pull requests, checked on top of each other. This is the case
   that failed. It has to come before the last cases of the script, which
   leave the main branch broken on purpose.
-- **Exports and statistics only run for a release.** With `to` equal to
-  `from`, `export-stats!` would write over the numbers of the last release.
-  They should refuse to run then.
 - **The documents:** the release workflow in the README, the docstring of
   `to`, and the direction, where "the server shows the last release" is then
   true for every site.
+
+One part of the plan was left out. The exports and the statistics were to
+refuse to run between releases. But a database that is built between
+releases is the release, so its statistics are those of the release, and
+working them out again with newer code is a use. The refusal belongs with
+the layer, where the numbers would mix the release with merged changes (see
+step 2).
 
 Done when:
 
@@ -291,6 +298,17 @@ Done when:
   `CHECK_URL=http://localhost:3456/dannet/edit/check clojure -X dk.cst.dannet.change.repository/check :file '"changes/2026-11-27T1406-stray-spaces.edn"'`
 - the local run of the workflows passes with the new case;
 - the suite passes in a checkout that has no changes repository beside it.
+
+All three held on 9 December 2026. Three more things were tried that day:
+
+- **A build with the merged file out of reach** makes the database, in two
+  minutes.
+- **A trial build that produces a release,** into a scratch folder, makes
+  the merged changes and rewrites the `xsd:long` literals. A second call
+  reuses its database.
+- **The check leaves the data as it is.** After every check here, the `dn:`
+  graph had the same number of triples. A file checked on top of itself is
+  refused with the message of the problem that this plan starts from.
 
 What it costs:
 
@@ -367,6 +385,9 @@ Everything else rests on that. If it doesn't hold, stop there.
   isn't a change file, or one of its changes can't be made on the release,
   the site keeps its layer and logs why. A site stops over such a file only
   when it is starting.
+- **The exports and the statistics refuse a site with the layer on.** They
+  would describe the release with the merged changes, under the name of the
+  release.
 - **An editing site sends its pages and lookups without a cache time.** They
   are kept for a day in the browser today.
 - **The editor says what it works from,** e.g. "the release of 2 October

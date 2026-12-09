@@ -264,13 +264,12 @@ The release build reads `merged.edn` of the changes repository, which the
 merge job writes with every accepted change (see `changes` in
 [release](/src/main/dk/cst/dannet/release.clj)).
 
-The next build of the database, e.g. when the site starts again, stops at a
-file with a temporary ID. It also stops at a change that makes an entry whose
-ID the data already has, e.g. when two files are accepted on two branches
-and both get `dn:synset-e12`. The tests fail on two such files as well, so
-the clash shows in a pull request before the merge. To fix it, delete one of
-the two accepted files and accept its saved file again. The check of the
-editor refuses such a change too.
+Only the build of a release reads that file. A database that is built
+between releases holds the last release, without the merged changes.
+
+The build of a release stops at a change with a temporary ID, which must
+never be released. It also stops at a change that makes an entry whose ID
+the data already has, and the check refuses such a change too.
 
 ## Loading a change file
 

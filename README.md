@@ -234,7 +234,8 @@ When releasing a new version of the database:
 1. Set `to` in [dk.cst.dannet.release](src/main/dk/cst/dannet/release.clj) to the
    new version, leaving `from` on the release being bootstrapped from. The
    release-specific changes in `make-release-changes!` only run once the two
-   differ.
+   differ. The build then reads the merged changes from the place that
+   `changes` names there, so it needs the changes repository.
 
 2. Build the database via REPL in `dk.cst.dannet.web.service`:
    ```clojure
@@ -309,8 +310,10 @@ When releasing a new version of the database:
    docker compose up -d dannet --build
    ```
 
-10. Bump `from` to the new version and set `to` to `"SNAPSHOT"`. Clear out the
-   release-specific block in `make-release-changes!`. In the changes
-   repository, move the change files from `changes/` to a folder for the
-   release in `released/`: their changes have now shipped, and the files still
-   say which IDs are taken. This readies the next cycle.
+10. Bump `from` to the new version, so that it equals `to` again. A database
+   that is built from source then holds the new release, and none of the
+   changes for the next one. Clear out the release-specific block in
+   `make-release-changes!`. In the changes repository, move the change files
+   from `changes/` to a folder for the release in `released/`: their changes
+   have now shipped, and the files still say which IDs are taken. This
+   readies the next cycle.

@@ -14,17 +14,23 @@
   "2026-10-02")
 
 (def to
-  "The version being produced. Set while the next release's changes are in
-  development (\"SNAPSHOT\" until the target date is known), since a `to`
-  differing from `from` is what enables make-release-changes!; the real
-  version is set at the moment the release is cut."
-  "SNAPSHOT")
+  "The version being produced. Between releases it equals `from`, and a
+  database built from source then holds that release. Setting it to a new
+  version is what produces a release (see `between-releases?`)."
+  "2026-10-02")
+
+(def between-releases?
+  "Whether no release is being produced, i.e. `to` equals `from`. A build
+  then makes none of the changes of the next release."
+  (= from to))
 
 (def changes
   "Where the changes of the version being produced are: the merged file of
-  the changes repository (see dk.cst.dannet.change.repository). That is its
-  checkout beside the code while the repository is private. It then becomes
-  an address at a commit, which the build keeps a copy of on disk."
+  the changes repository (see dk.cst.dannet.change.repository).
+
+  Only the build of a release reads the file. It is in the checkout of the
+  repository beside the code while the repository is private. It then
+  becomes an address at a commit, which the build keeps a copy of on disk."
   "../DanNet-changes/merged.edn")
 
 (def cor-version
