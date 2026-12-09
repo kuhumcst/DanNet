@@ -1,6 +1,7 @@
 (ns dk.cst.dannet.db.search
   "Graph database search functionality."
-  (:require [clojure.set :as set]
+  (:require [clojure.core.memoize :as memo]
+            [clojure.set :as set]
             [flatland.ordered.map :as fop]
             [dk.cst.theophrastus :as theo]
             [dk.cst.theophrastus.term :refer [->LangString]]
@@ -17,7 +18,7 @@
 
 ;; TODO: does this memoization even accomplish anything?
 (def label-lookup
-  (memoize
+  (memo/memo
     (fn [g]
       (let [search-labels   (theo/q g op/synset-search-labels)
             ontotype-labels (theo/q g op/ontotype-labels)]

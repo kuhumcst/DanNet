@@ -239,7 +239,38 @@ web.sparql empties the results of SPARQL queries, and the pages that are
 kept in memory can be emptied too.
 
 A swap while the server answers requests was not tried, and the times are
-from the development computer.
+from the development computer. They were taken on the plain database. Built
+from the layer, the same structures take about twice as long (see "What a
+reload costs").
+
+### What a reload costs
+
+Measured on 9 December 2026 in the running development server, once the
+reload was built. The computer has 18 cores and the server ran with up to
+8 GB of memory, so the public site will be slower.
+
+| What | Result |
+| --- | --- |
+| A check of a file that hasn't changed, with 12 changes (2 kB) | 0.2 ms |
+| The same with 1000 changes (55 kB) | 1.8 ms |
+| The same with 5000 changes (281 kB) | 6.6 ms |
+| Making 12, 1000 and 5000 changes, with inference set up | 36, 252 and 436 ms |
+| A whole reload, for any of the three | about 8 s |
+| Ten reloads in a row | 64 s |
+| Memory in use after 1, 3 and 13 reloads | 800, 801 and 801 MB |
+| Memory of a site without and with merged changes, started anew | 925 and 924 MB |
+| The first read of the dog synset's page, without and with merged changes | 80 and 150 ms |
+
+Three things follow:
+
+- **The check costs next to nothing.** Once a minute is 1440 checks a day,
+  which is under 10 seconds of work a day at 5000 changes.
+- **A reload takes the same 8 seconds whatever the changes are,** on one
+  core. The changes themselves are under half a second. The rest is what the
+  site keeps from its data: the hypernym graph (3.0 s), the search index
+  (3.1 s) and the synset relations (1.2 s) are built again from nothing.
+- **Merged changes cost no memory that can be measured,** and a reload
+  leaves none behind. Nothing is written to disk.
 
 ### A buffered db in Theophrastus
 
@@ -393,9 +424,19 @@ Built so far, on 9 December 2026:
   change there, e.g. `_2026-12-09T1500-a-form.0.b1`, so it has the same
   label each time.
 
-Not built yet: taking in a changed file without a restart, the check against
-the site's own list, the two size limits, the refusal of the exports, and
-what the editor says and does about merged changes.
+- **A running site takes in a changed merged file.** It reads the file once
+  a minute (`watch-merged!` in web.instance), and when the changes differ
+  from the ones that it shows, it makes the layer again and swaps it in
+  (`reload-merged!`). A file that it can't use leaves the site as it is,
+  with one warning in the log. Tried on the running site with a copy of the
+  merged file: one more change file showed on its page after 58 seconds, a
+  text that isn't a merged file and a file for another release were each
+  refused with one warning, and the real file was taken in again.
+
+Not built yet: the check against the site's own list, the two size limits,
+the refusal of the exports, and what the editor says and does about merged
+changes. Until an editing site sends its pages without a cache time, a
+browser can show a page from before a merge for a day.
 
 - **Theophrastus gets `buffered`** (see "A buffered db in Theophrastus").
   It replaces the three things that DanNet makes by hand today: the copy in
@@ -447,15 +488,17 @@ what the editor says and does about merged changes.
   turn 10).
 - **An editing site builds what it keeps from its data in memory,** from the
   layer, and doesn't read or write `db/cache/` (see wrong turn 18). That is
-  about 3 seconds when the site starts and after each merge.
+  about 8 seconds when the site starts and after each merge.
 - **The site makes its layer again when the merged file has changed.** It
   reads the file that the setting names once a minute and compares it with
   the list that its layer was made from. A merge reaches your computer when
   you pull the checkout of the changes repository. The new
-  layer is made beside the old one and swapped in when it is ready, with
-  what the site keeps from its data. A request that began on the old layer
-  ends on it. The pages that are kept in memory are emptied, or they would
-  keep the old layer alive.
+  layer is made beside the old one and swapped in when it is ready. What the
+  site keeps from its data is then built again and swapped in piece by
+  piece, which takes about 8 seconds. A request in that time can read the
+  new data with an old search index, and only step 3 gives each request one
+  view from start to end. The pages that are kept in memory are emptied, or
+  they would keep the old layer alive.
 - **A merged file that can't be used leaves the site as it is.** If the file
   isn't a change file, or one of its changes can't be made on the release,
   the site keeps its layer and logs why. A site stops over such a file only
@@ -744,7 +787,7 @@ site builds these structures in memory and leaves the folder alone.
 | Is the layer on by default on your computer? | No. Decided on 9 December 2026: the link to a changes repository is a setting, `DANNET_CHANGES`, and DanNet runs without one. The same setting turns the editor on. |
 | Does the merged file become a map that names its files? | Yes, built on 9 December 2026. A plain change file is no longer a merged file. |
 | Where does the merged file get the name of its release? | From the newest folder in `released/`, built on 9 December 2026, with a folder for 2 October 2026. Moving the files at a release changes the name too, so it can't be forgotten. |
-| What sets off a new layer? | The site reads the merged file once a minute. No webhook (wrong turn 17). |
+| What sets off a new layer? | The site reads the merged file once a minute, built on 9 December 2026. No webhook (wrong turn 17). |
 | Do two views fit in the memory of the public site? | Not known. Step 3 starts by measuring it. |
 | What about release code that isn't a change file? | Leave it out of the layer, say so in the editor's line about what it works from, and prefer change files for anything an editor should see. |
 | When does the public site get the check route? | Not part of this plan. It needs this branch on `master`. |

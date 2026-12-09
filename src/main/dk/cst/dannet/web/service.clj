@@ -226,16 +226,19 @@
   (init-logging!)
   (let [service-map (->service-map @conf)]
     (init-db!)
+    (instance/watch-merged!)
     (http/start (http/create-server service-map))))
 
 (defn start-dev []
   (init-logging!)
   (set! NodeValue/VerboseWarnings false)                    ; annoying warnings
   (init-db!)
+  (instance/watch-merged!)
   (reset! server (http/start (http/create-server (assoc (->service-map @conf)
                                                    ::http/join? false)))))
 
 (defn stop-dev []
+  (instance/unwatch-merged!)
   (http/stop @server))
 
 (defn restart []

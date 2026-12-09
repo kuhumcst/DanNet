@@ -20,11 +20,14 @@
             [dk.cst.dannet.db.shapes :as shapes]
             [dk.cst.dannet.db.query :as q]
             [dk.cst.dannet.db.query.operation :as op]
+            [dk.cst.dannet.db.search :as search]
             [dk.cst.dannet.web.section :as section]
             [dk.cst.dannet.web.sparql :as sparql]
             [dk.cst.dannet.web.hyponymy :as hyponymy])
   (:import [java.io File]
-           [java.util Collections]))
+           [java.util Collections]
+           [java.util.concurrent Executors ScheduledExecutorService
+                                 ThreadFactory TimeUnit]))
 
 (def dannet-opts
   "The options of the site, which are those of bootstrap/->dannet.
@@ -411,6 +414,15 @@ lemma, capped at 200 items."}
                                         (take n))]
                   (q/expanded-entity g synset)))))
 
+(defn- rebuild!
+  "Build each of the `structures` again, pairs of a var and its constructor,
+  and swap it in once it is built. Requests read the old one until then.
+  The autocompletions that are remembered are dropped at the end."
+  [structures]
+  (doseq [[v build] structures]
+    (alter-var-root v (constantly (doto (build) deref))))
+  (memo/memo-clear! autocomplete))
+
 (defn warm-up!
   "Realise the derived structures from the on-disk cache, then rebuild each
   from the database, replacing the cached one and refreshing its cache."
@@ -423,9 +435,7 @@ lemma, capped at 200 items."}
       (try
         ;; Clear first, or each fresh delay would read the stale cache back.
         (clear-cache!)
-        (doseq [[v build] derived]
-          (alter-var-root v (constantly (doto (build) deref))))
-        (memo/memo-clear! autocomplete)
+        (rebuild! derived)
         (catch Exception e
           (tel/error! {:id :dannet.graph/warm-up-error} e))))))
 
@@ -449,6 +459,90 @@ lemma, capped at 200 items."}
   [refetch?]
   (alter-var-root #'db (constantly (delay (build-db! refetch?))))
   (reset-derived!))
+
+(defn reload-merged!
+  "Show the changes of the `merged` map on the running site, in place of the
+  merged changes that it shows now (see with-merged). Throws when they
+  can't be shown, and the site then stays as it is.
+
+  The database stays open, and the on-disk cache is left alone (see
+  ->derived). The derived structures are swapped in one by one as they are
+  built, so for a few seconds a request can read the new data with an old
+  search index."
+  [merged]
+  (let [site (with-merged @db (:schema-uris @dannet-opts) merged)]
+    (alter-var-root #'db (constantly (doto (delay site) deref)))
+    (rebuild! (into derived
+                    [[#'superproperty-closure ->superproperty-closure]
+                     [#'synset-rels ->synset-rels]]))
+    ;; these keep what they have read by the db that it was read from
+    (run! memo/memo-clear!
+          [q/expanded-entity q/hypernym-ancestry search/label-lookup])
+    (sparql/reset-cache!)
+    (tel/log! {:level :info
+               :id    :dannet.graph/merged-reloaded
+               :data  {:files (count (:files merged))
+                       :count (count (:changes merged))}}
+              "Showing the merged changes of the changed file")))
+
+(defn take-in-merged!
+  "Read the merged `file`, and show its changes on the site when they
+  differ from the ones that the site shows (see reload-merged!). A file that
+  can't be used leaves the site as it is, with a warning in the log.
+
+  Returns what it found, which the next call takes as `seen`. A file that is
+  as the last call found it is left alone, so the warning comes once."
+  [file seen]
+  (let [found (try
+                (repository/read-merged file)
+                (catch Exception e
+                  {:unusable (ex-message e)}))
+        why   (when (not= found seen)
+                (or (:unusable found)
+                    (try
+                      (when (not= found (:merged @db))
+                        (reload-merged! found))
+                      nil
+                      (catch Exception e
+                        (ex-message e)))))]
+    (when why
+      (tel/log! {:level :warn
+                 :id    :dannet.graph/merged-unusable
+                 :data  {:file file :why why}}
+                "The merged file can't be used, so the site stays as it is"))
+    found))
+
+(defonce ^{:doc "What checks the merged file of the site once a minute, or
+nil when nothing does (see watch-merged!)."}
+  merged-watch
+  (atom nil))
+
+(defn unwatch-merged!
+  "Stop checking the merged file of the site."
+  []
+  (some-> ^ScheduledExecutorService @merged-watch .shutdownNow)
+  (reset! merged-watch nil))
+
+(defn watch-merged!
+  "Check the merged file of the site once a minute from now on, and show its
+  changes when they change (see take-in-merged!). This replaces an earlier
+  watch, and does nothing on a site that shows no merged changes."
+  []
+  (unwatch-merged!)
+  (when-let [file (and release/between-releases? (:changes @dannet-opts))]
+    (let [seen    (volatile! nil)
+          check   #(try
+                     (vreset! seen (take-in-merged! file @seen))
+                     ;; a task that throws is never run again
+                     (catch Throwable e
+                       (tel/error! {:id :dannet.graph/merged-watch-error} e)))
+          factory (reify ThreadFactory
+                    (newThread [_ runnable]
+                      (doto (Thread. runnable "merged-watch")
+                        (.setDaemon true))))]
+      (reset! merged-watch
+              (doto (Executors/newSingleThreadScheduledExecutor factory)
+                (.scheduleWithFixedDelay check 60 60 TimeUnit/SECONDS))))))
 
 (comment
   (autocomplete "sar")

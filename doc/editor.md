@@ -216,6 +216,11 @@ loaded (see `with-merged` in
 itself isn't modified. The editor's lookups and the loading of a change file
 read the same data as the pages.
 
+The site checks the merged file once a minute and applies it again when it
+has changed (see `take-in-merged!`). A file that it can't use, e.g. one for
+another release, is logged once and leaves the site as it is. A page that the
+browser has cached still shows the old data for up to a day.
+
 The body of the request can also be a map of the `:changes` and a `:base`.
 The server makes the changes of the base first and doesn't validate them.
 They are changes that are accepted already, e.g. the ones merged since the
