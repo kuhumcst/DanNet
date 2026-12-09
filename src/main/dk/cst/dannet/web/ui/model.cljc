@@ -9,6 +9,7 @@
     :languages     the preferred languages, in order
     :detail-level  how much labels are enriched: :basic, :normal or :high
     :full-screen   whether a synset diagram fills the page
+    :editor?       whether the site has the editor
     :edit-mode     whether the tables show what can be edited
     :edit-rules    which resources and properties edit mode has fields for
     :changes       the pending changes made in edit mode (in the browser)

@@ -5,7 +5,6 @@
   (:require [rum.core :as rum]
             [dk.cst.dannet.entry :as entry]
             [dk.cst.dannet.prefix :as prefix]
-            [dk.cst.dannet.shared :as shared]
             [dk.cst.dannet.web.app :as app]
             [dk.cst.dannet.web.i18n :as i18n]
             [dk.cst.dannet.web.ui.edit.control :as control]
@@ -111,14 +110,14 @@
   (control/padlock (get-in comments [:locked :resource])))
 
 (defn controls
-  "What edit mode adds below the header of the page in `opts`: the controls
+  "What the editor adds below the header of the page in `opts`: the controls
   of its entry, which a `locked?` resource of the data lacks (see
-  entry-controls), and the link to the pending changes and the switch."
-  [opts locked?]
+  entry-controls), and the link to the pending changes and the switch. A
+  site without the editor has none of them."
+  [{:keys [editor?] :as opts} locked?]
   [:<>
    (entry-controls opts locked?)
-   ;; the editor is a preview in development only
-   (when shared/development?
+   (when editor?
      [:<>
       (pending-changes-link opts)
       (edit-mode-switch opts)])])

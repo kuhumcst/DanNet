@@ -191,9 +191,9 @@ be made to the data isn't loaded.
 
 Three things are left:
 
-- **The route is only there in development,** like the editor's other routes
-  (piece 10). It has the limits of the check already (piece 5), but no quota
-  in the rate limit.
+- **The route is only there on a site with the editor,** like the editor's
+  other routes (piece 10). It has the limits of the check already (piece 5),
+  but no quota in the rate limit.
 - **A file is read against the release.** Once the editor works from the
   snapshot, the route has to take the merged changes as a base, as the check
   does (piece 8).
@@ -212,8 +212,9 @@ send the merged file this way.
 ### 5. The check runs in production
 
 This piece was built on 8 December 2026. The check route is the one route of
-the editor that the service also has in production. The others stay in
-development until piece 10.
+the editor that every site has. The others are only on a site with the
+editor, which the public site isn't until piece 10 (see
+[the plan for merged changes](/doc/editor-phase-3-merged-changes.md)).
 
 Anyone can send the check a file, and the check of a large removal took 47
 seconds. So the work on a change file has limits (`limited` in
@@ -417,7 +418,8 @@ Two things follow:
 
 Someone else can then make changes and propose them.
 
-- **Serve the rest of the editor's routes in production.**
+- **Give the public site the editor,** with the setting that names the
+  merged file.
 - **Link from the editor to GitHub's page for adding a file** to the changes
   repository. For someone without write access, GitHub makes a fork and a pull
   request from that page.

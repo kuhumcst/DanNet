@@ -10,8 +10,11 @@ docstrings say what each function does.
 The pencil button in the header of an entry page turns edit mode on and off
 by setting the `edit-mode` cookie. The button, the cookie and the routes
 under `/dannet/edit/` (see [web.edit](/src/main/dk/cst/dannet/web/edit.clj))
-only work in a development build. The one exception is the check of a
-change file, which the site has in production too (see "Checking and
+only work on a site that has the editor. A site has it when its
+`DANNET_CHANGES` environment variable names the merged file of a changes
+repository (see `editor?` in
+[web.instance](/src/main/dk/cst/dannet/web/instance.clj)). The one exception
+is the check of a change file, which every site has (see "Checking and
 saving").
 
 In edit mode, an entry page shows each of its sections as a table. A row
@@ -139,7 +142,7 @@ constraint:
 ```
 
 The server adds the constraints of an entry's classes to its page data as
-`:constraints`, in development only. The row of the part of speech then has
+`:constraints`, on a site with the editor only. The row of the part of speech then has
 a dropdown of the three values, takes no second value and marks its value as
 one that you can't remove.
 
@@ -205,13 +208,11 @@ out the problems that a resource already had, so you only see what your
 changes break.
 
 The check always starts from the release in the database. The pages are
-another matter. When the `DANNET_CHANGES` environment variable names the
-merged file of a changes repository, the site shows the release with the
-merged changes on top. It makes them in memory when it starts (see
+another matter. A site with the editor shows the release with the changes
+of its merged file on top. It makes them in memory when it starts (see
 `with-merged` in [web.instance](/src/main/dk/cst/dannet/web/instance.clj)),
 so the database itself stays the release. The editor's lookups and the
-loading of a file read that same data. Without the variable, the site shows
-the release.
+loading of a file read that same data.
 
 The body of the request can also be a map of the `:changes` and a `:base`.
 The server makes the changes of the base first and doesn't validate them.

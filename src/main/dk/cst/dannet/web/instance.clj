@@ -31,12 +31,19 @@
 
   Its :changes is the merged file of a changes repository, taken from the
   DANNET_CHANGES environment variable. Without one, the site shows its
-  release and a release is built without merged changes."
+  release and has no editor, and a release is built without merged changes."
   (atom {:db-type     :tdb2
          :db-path     "db/tdb2"
          :input-dir   (release/version-dir release/from)
          :schema-uris prefix/schema-uris
          :changes     (not-empty (System/getenv "DANNET_CHANGES"))}))
+
+(defn editor?
+  "Whether the site has the editor, i.e. its :changes option names the
+  merged file of a changes repository (see dannet-opts). An editor then
+  works from the release with the merged changes on top."
+  []
+  (some? (:changes @dannet-opts)))
 
 (defn merged-changes
   "The changes that are merged since the release, read from `file`, the

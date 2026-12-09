@@ -65,8 +65,7 @@
         ;; A change file is checked before it is accepted, also by others.
         edit/check-route}
 
-      ;; The editor is a preview that only exists in development.
-      shared/development? (into edit/routes))))
+      (instance/editor?) (into edit/routes))))
 
 (defn remove-trailing-slash
   [s]

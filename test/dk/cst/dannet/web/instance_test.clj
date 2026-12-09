@@ -1,5 +1,6 @@
 (ns dk.cst.dannet.web.instance-test
-  "Tests for the merged changes that a site shows on top of its release."
+  "Tests for the merged changes that a site shows on top of its release,
+  and for whether it has the editor."
   (:require [clojure.test :refer [deftest is testing]]
             [dk.cst.theophrastus :as theo]
             [dk.cst.dannet.db.bootstrap :as bootstrap]
@@ -9,6 +10,15 @@
             [dk.cst.dannet.web.instance :as instance])
   (:import [clojure.lang ExceptionInfo]
            [java.io IOException]))
+
+(deftest editor
+  (let [editor? (fn [opts]
+                  (with-redefs [instance/dannet-opts (atom opts)]
+                    (instance/editor?)))]
+    (is (true? (editor? {:changes "../DanNet-changes/merged.edn"}))
+        "a site whose options name a merged file has the editor")
+    (is (false? (editor? {}))
+        "and a site without one doesn't")))
 
 (deftest merged-changes
   (let [found (fn [file between-releases?]

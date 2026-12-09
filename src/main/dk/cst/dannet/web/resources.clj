@@ -400,9 +400,7 @@
           (and (not deferred?) (not-empty folded))
           (assoc :folded folded)
 
-          ;; the editor is a preview, so its constraints only go out in
-          ;; development
-          (and shared/development? (not deferred?))
+          (and (instance/editor?) (not deferred?))
           (edit.content/with-constraints
             (shared/setify (:rdf/type raw-entity)))
 
@@ -474,7 +472,7 @@
                 ;; A new entry of an editor is only in the browser, which
                 ;; makes its page from the pending changes. A page that is
                 ;; loaded directly, e.g. on a reload, starts out empty.
-                (and shared/development?
+                (and (instance/editor?)
                      (change/temporary? subject)
                      (= content-type "text/html"))
                 (assoc ctx

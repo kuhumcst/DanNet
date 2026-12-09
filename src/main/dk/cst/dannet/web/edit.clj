@@ -1,8 +1,8 @@
 (ns dk.cst.dannet.web.edit
   "The routes of the editor: what edit mode asks the server for besides the
-  pages of the site (see dk.cst.dannet.web.resources). The editor is a
-  preview, so the service only has these routes in development, except for
-  the check, which it also has in production (see check-route).
+  pages of the site (see dk.cst.dannet.web.resources). Only a site with the
+  editor has these routes (see instance/editor?), except for the check,
+  which every site has (see check-route).
 
   The pending changes are in the browser. Nothing here writes to the
   database. The work on a change file is limited in size and in time, and
@@ -303,8 +303,8 @@
               (answered ctx answer answer)))})
 
 (def check-route
-  "The route of the check, which the service has in production too, so that
-  a change file can be checked before it is accepted."
+  "The route of the check, which every site has, so that a change file can
+  be checked before it is accepted."
   [prefix/check-path
    :post [retry-after-ic
           res/media-type-negotiation-ic
@@ -313,7 +313,7 @@
    :route-name ::check])
 
 (def routes
-  "The routes of the editor that the service only has in development, by the
+  "The routes of the editor that only a site with the editor has, by the
   paths that the browser asks for (see dk.cst.dannet.prefix)."
   #{[prefix/ontological-types-path
      :get [res/media-type-negotiation-ic

@@ -276,7 +276,8 @@ under a second. A page that was read before comes from memory either way.
 - **What a site keeps from its data exists once,** as above.
 - **A page already varies by cookie** (`Vary: Cookie`), so a browser can keep
   two views of one address apart.
-- **The edit mode cookie only counts in development** today.
+- **The edit mode cookie only counted in development** when this was
+  researched. It now counts on a site with the editor (see step 2).
 - **The public site runs with 1500 MB of memory** (`-Xmx1500m` in
   `docker/dannet/start.sh`). Whether two views fit is not measured.
 
@@ -381,6 +382,8 @@ Built so far, on 9 December 2026:
   in the folder beside the code. That made the code know where a data
   repository is, so it was replaced the same day. It cost one more rebuild
   of the database, since the build takes the option.
+- **The editor follows the setting,** where it followed the development
+  build before (see below).
 
 Not built yet: the merged file that names its files and its release, taking
 in a changed file without a restart, the check against the site's own list,
@@ -410,6 +413,12 @@ and does about merged changes.
 - **DanNet runs without a changes repository.** Nothing in the code says
   where one is. Without the setting, the site shows the release, and the
   build of a release logs a warning and makes no merged changes.
+- **The same setting gives a site its editor:** edit mode, the editor's
+  routes and styles, and what a page carries for it. A site is then a plain
+  site or an editing site, and nothing in between. Merged changes without an
+  editor can't be seen once edit mode picks the view (step 3), and an editor
+  without them works from data that is behind. The check route stays on
+  every site, since the check job sends its own base.
 - **The check keeps starting from the release.** Its base is the one in the
   request, also when that is empty, or the site's own merged list when the
   request has no base at all. The check job always sends one, and the editor
@@ -724,7 +733,7 @@ site builds these structures in memory and leaves the folder alone.
 | Question | My suggestion |
 | --- | --- |
 | May Theophrastus get `buffered`? | Yes. It is built and tested there, uncommitted. Without it, step 2 needs wrong turn 6. |
-| Is the layer on by default on your computer? | No. Decided on 9 December 2026: the link to a changes repository is a setting, `DANNET_CHANGES`, and DanNet runs without one. |
+| Is the layer on by default on your computer? | No. Decided on 9 December 2026: the link to a changes repository is a setting, `DANNET_CHANGES`, and DanNet runs without one. The same setting turns the editor on. |
 | Does the merged file become a map that names its files? | Yes. The reader takes a map already, and two parts of step 2 need the names. |
 | Where does the merged file get the name of its release? | From the newest folder in `released/`, which then needs a folder for 2 October 2026. Moving the files at a release changes the name too, so it can't be forgotten. |
 | What sets off a new layer? | The site reads the merged file once a minute. No webhook (wrong turn 17). |

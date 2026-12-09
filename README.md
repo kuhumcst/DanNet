@@ -162,13 +162,13 @@ DanNet requires Java and Clojure's [official CLI tools](https://clojure.org/guid
 
 Most changes can be tried in the REPL without restarting the web service. Run the tests with `clojure -X:validate:test`, where the `:validate` alias adds the validators that the DMLex tests need.
 
-DanNet runs without a changes repository. If you have a checkout of one, the site can show the changes that are merged there on top of the release. Set the `DANNET_CHANGES` environment variable to its merged file before you start the nREPL:
+DanNet runs without a changes repository, as a site without the [editor](doc/editor.md). To get the editor, set the `DANNET_CHANGES` environment variable to the merged file of a changes repository before you start the nREPL:
 
 ```shell
 DANNET_CHANGES=../DanNet-changes/merged.edn clojure -M:nrepl
 ```
 
-The site makes the changes in memory when it starts, and the database stays the release.
+The site then has edit mode and shows the changes that are merged there on top of the release. It makes them in memory when it starts, and the database stays the release.
 
 ### Testing a Release Build
 
