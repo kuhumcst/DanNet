@@ -30,14 +30,11 @@
             [dk.cst.dannet.prefix :as prefix]
             [taoensso.telemere :as t])
   (:import [java.util.concurrent TimeoutException]
-           [org.apache.jena.query Dataset]
            [org.apache.jena.rdf.model Model ModelFactory Property RDFList
                                       RDFNode Resource Statement]
            [org.apache.jena.shacl Shapes]
            [org.apache.jena.graph Graph Node NodeFactory Triple]
-           [org.apache.jena.graph.compose Delta]
-           [org.apache.jena.riot RDFDataMgr]
-           [org.apache.jena.sparql.core DatasetGraph DatasetGraphFactory]))
+           [org.apache.jena.riot RDFDataMgr]))
 
 ;; TODO: shapes are kept internal for now, but since SHACL shapes are plain
 ;; RDF, consider eventually publishing them as Linked Open Data under the dns:
@@ -259,20 +256,6 @@
                (into found (remove #(.isBlank ^Node %)) new)))
       found)))
 
-(defn- with-graph
-  "A DatasetGraph of the named graphs of `dsg`, with the Graph `g` as the
-  one named `n`."
-  ^DatasetGraph [^DatasetGraph dsg ^Node n ^Graph g]
-  (let [general (DatasetGraphFactory/createGeneral)]
-    (doseq [^Node m (iterator-seq (.listGraphNodes dsg))]
-      (.addGraph general m (.getGraph dsg m)))
-    (doto general (.addGraph n g))))
-
-(defn- graph-db
-  "A db of the Jena Graph `g` with `prefixes`, without writing them to it."
-  [^Graph g prefixes]
-  (theo/->Db (ModelFactory/createModelForGraph g) nil prefixes nil))
-
 (defn- link-result?
   "Does the `result` only say that a resource doesn't conform to the node
   shape that its own node shape names with sh:node?
@@ -340,24 +323,20 @@
    (validate-changes db [] changes))
   ([db base changes]
    (validate-changes db base changes nil))
-  ([{:keys [^Dataset dataset prefixes] :as db} base changes deadline]
+  ([{:keys [prefixes] :as db} base changes deadline]
    (txn/with-read-transaction db
      (let [shapes  @editorial-shapes
-           dsg     (.asDatasetGraph dataset)
-           dn      (NodeFactory/createURI prefix/dn-uri)
-           ;; one copy holds the base, and one on top of it the changes
-           based   (Delta. (.getGraph dsg dn))
-           base-db (graph-db based prefixes)
-           _       (->> (mapv #(db.change/apply-change! base-db %) base)
-                        (derived/derive! base-db))
-           delta   (Delta. based)
-           dn-db   (graph-db delta prefixes)
-           made    (mapv #(db.change/apply-change! dn-db %) changes)
-           _       (derived/derive! dn-db made)
-           union   (.getUnionGraph (with-graph dsg dn delta))
-           before  (graph-db (.getUnionGraph (with-graph dsg dn based))
-                             prefixes)
-           after   (graph-db union prefixes)
+           ;; one buffered db holds the base, and one on top of it the changes
+           based   (theo/buffered db)
+           base-dn (theo/named-graph based prefix/dn-graph)
+           _       (->> (mapv #(db.change/apply-change! base-dn %) base)
+                        (derived/derive! base-dn))
+           changed (theo/buffered based)
+           dn      (theo/named-graph changed prefix/dn-graph)
+           made    (mapv #(db.change/apply-change! dn %) changes)
+           _       (derived/derive! dn made)
+           before  (theo/union-graph based)
+           after   (theo/union-graph changed)
            found   (fn [db node]
                      (remove link-result?
                              (:results (validate-node db shapes node))))
@@ -370,8 +349,8 @@
                        (remove (set (found before node)) now)))
            results (into []
                          (mapcat brought)
-                         (touched union (linked-properties shapes) prefixes
-                                  made))]
+                         (touched (theo/jena-graph after)
+                                  (linked-properties shapes) prefixes made))]
        {:conforms? (empty? results)
         :results   results}))))
 

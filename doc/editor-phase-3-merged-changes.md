@@ -240,6 +240,34 @@ kept in memory can be emptied too.
 A swap while the server answers requests was not tried, and the times are
 from the development computer.
 
+### A buffered db in Theophrastus
+
+The trials above made the layer by hand, with Jena's `Delta`. On 9 December
+2026 I built the same thing as a part of Theophrastus, uncommitted in its
+checkout: `(theo/buffered db)` is a db that reads from `db` and keeps what
+is written to it in memory. For a database, it has the same named graphs.
+
+What it settles:
+
+- **Transactions.** A buffered db finds the database underneath by itself,
+  so every read through it has a transaction, also from another thread and
+  under an inference Model. A write to it is a read of the database.
+- **Origins.** A value has the same origin in a buffered db as in the
+  database, and a value written to its `dn:` graph has that graph as origin.
+- **Jena's own `BufferingGraph` is not safe as it is.** Its `remove` and
+  `clear` go to the graph underneath. The one in Theophrastus buffers them.
+
+What it costs, on a copy of the database:
+
+| What | The database | A buffered db of it |
+| --- | --- | --- |
+| Making it | | 0.1 s |
+| The first read of 30 synset pages | 0.4 to 0.5 s | 1.2 s |
+| The first read of the dog synset's page | 36 ms | 127 ms |
+
+So a page is about three times slower on its first read, and still well
+under a second. A page that was read before comes from memory either way.
+
 ### One server with two views
 
 - **About thirty places read the one database of the site** (`instance/db`):
@@ -333,14 +361,17 @@ The first thing to build is one page of one entity, served from the layer
 through the normal route, with a `dn:` value on it that can be edited.
 Everything else rests on that. If it doesn't hold, stop there.
 
-- **Theophrastus:** a database map can name the database whose transactions
-  it uses (`transactional` in txn.clj). The functions there that make one
-  database from another drop such a key, so DanNet makes the databases of
-  the layer itself.
-- **One function makes the layer:** the release, the merged changes on top,
-  the derived values of what they touch, and the graphs joined as a view. It
-  makes each change with `resolve-change` and names of its own, as `pending`
-  does, so that it decides the labels of new blank nodes.
+Built so far, on 9 December 2026: DanNet takes the Theophrastus that has
+`buffered`, and the check and the loading of a file make their layers with
+it. A check takes as long as before, 15 to 75 ms for the real change files.
+
+- **Theophrastus gets `buffered`** (see "A buffered db in Theophrastus").
+  It replaces the three things that DanNet makes by hand today: the copy in
+  db.change, and `with-graph` and `graph-db` in db.shapes.
+- **One function makes the layer:** a buffered db of the release, the merged
+  changes written to its `dn:` graph, and the derived values of what they
+  touch. It makes each change with `resolve-change` and names of its own,
+  as `pending` does, so that it decides the labels of new blank nodes.
 - **The site's database map gets two keys.** `:dataset` stays the database,
   which the check, the compaction and the exports need. `:dn` is the `dn:`
   graph that the site shows, and `:merged` is the list of merged changes.
@@ -665,7 +696,7 @@ site builds these structures in memory and leaves the folder alone.
 
 | Question | My suggestion |
 | --- | --- |
-| May Theophrastus get the few lines for transactions? | Yes. Without them, step 2 needs wrong turn 6. |
+| May Theophrastus get `buffered`? | Yes. It is built and tested there, uncommitted. Without it, step 2 needs wrong turn 6. |
 | Is the layer on by default on your computer? | By a setting that your start of the site turns on. Off elsewhere, so a checkout without the changes repository still starts. |
 | Does the merged file become a map that names its files? | Yes. The reader takes a map already, and two parts of step 2 need the names. |
 | Where does the merged file get the name of its release? | From the newest folder in `released/`, which then needs a folder for 2 October 2026. Moving the files at a release changes the name too, so it can't be forgotten. |

@@ -16,9 +16,7 @@
             [dk.cst.theophrastus.txn :as txn]
             [dk.cst.dannet.change :as change])
   (:import [org.apache.jena.graph Triple]
-           [org.apache.jena.graph.compose Delta]
            [org.apache.jena.query Query]
-           [org.apache.jena.rdf.model Model ModelFactory]
            [org.apache.jena.sparql.syntax ElementTriplesBlock]))
 
 (defn- values-by-property
@@ -236,13 +234,6 @@
   (let [[s p] (first (theo/triples g ['_ '_ node]))]
     {:subject s :property p :values (values-by-property g node)}))
 
-(defn- copy
-  "A db of a copy in memory of the graph of `g`, which takes the writes in
-  its place."
-  [{:keys [^Model model prefixes] :as g}]
-  (theo/->Db (ModelFactory/createModelForGraph (Delta. (.getGraph model)))
-             nil prefixes nil))
-
 (defn pending
   "The `changes` of a change file as the pending work of an editor of the
   graph `g`: a map of the :changes and the :nodes, the place of each blank
@@ -255,7 +246,7 @@
   what the ones before it leave (see bindings)."
   [g changes]
   (txn/with-read-transaction g
-    (let [copy (copy g)]
+    (let [copy (theo/buffered g)]
       (reduce
         (fn [{:keys [nodes] :as work} change]
           ;; the bindings come first, since they throw on a change that
