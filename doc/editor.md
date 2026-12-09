@@ -10,12 +10,13 @@ docstrings say what each function does.
 The pencil button in the header of an entry page turns edit mode on and off
 by setting the `edit-mode` cookie. The button, the cookie and the routes
 under `/dannet/edit/` (see [web.edit](/src/main/dk/cst/dannet/web/edit.clj))
-only work on a site that has the editor. A site has it when its
-`DANNET_CHANGES` environment variable names the merged file of a changes
-repository (see `editor?` in
-[web.instance](/src/main/dk/cst/dannet/web/instance.clj)). The one exception
-is the check of a change file, which every site has (see "Checking and
-saving").
+only work when the editor is turned on, i.e. when the `DANNET_CHANGES`
+environment variable points to the `merged.edn` file of the changes
+repository (see [Running the Editor](/README.md#running-the-editor)). This
+is checked by `editor?` in
+[web.instance](/src/main/dk/cst/dannet/web/instance.clj). The one exception
+is the route that checks a change file, which is always available (see
+"Checking and saving").
 
 In edit mode, an entry page shows each of its sections as a table. A row
 with a value that you can edit shows its values as fields. Every other row is
@@ -141,10 +142,10 @@ constraint:
 ; => {:must {:min 1 :max 1 :in [:wn/noun :wn/verb :wn/adjective]}}
 ```
 
-The server adds the constraints of an entry's classes to its page data as
-`:constraints`, on a site with the editor only. The row of the part of speech then has
-a dropdown of the three values, takes no second value and marks its value as
-one that you can't remove.
+When the editor is turned on, the server adds the constraints of an entry's
+classes to its page data as `:constraints`. The row of the part of speech
+then has a dropdown of the three values, takes no second value and marks its
+value as one that you can't remove.
 
 A constraint is under `:must` when its shape blocks a write, and under
 `:should` when it only warns. Only a shape of a single property becomes a
@@ -207,12 +208,13 @@ would derive and validates every resource that the changes touch. It leaves
 out the problems that a resource already had, so you only see what your
 changes break.
 
-The check always starts from the release in the database. The pages are
-another matter. A site with the editor shows the release with the changes
-of its merged file on top. It makes them in memory when it starts (see
-`with-merged` in [web.instance](/src/main/dk/cst/dannet/web/instance.clj)),
-so the database itself stays the release. The editor's lookups and the
-loading of a file read that same data.
+The check always starts from the release in the database. The pages don't:
+when the editor is turned on, they show the release with the merged changes
+applied on top. The changes are applied in memory when the database is
+loaded (see `with-merged` in
+[web.instance](/src/main/dk/cst/dannet/web/instance.clj)), so the database
+itself isn't modified. The editor's lookups and the loading of a change file
+read the same data as the pages.
 
 The body of the request can also be a map of the `:changes` and a `:base`.
 The server makes the changes of the base first and doesn't validate them.

@@ -152,7 +152,7 @@ DanNet requires Java and Clojure's [official CLI tools](https://clojure.org/guid
 
 ### Development
 
-1. Start an nREPL on port 7888 with `clojure -M:nrepl`
+1. Start an nREPL on port 7888 with `clojure -M:nrepl`. If you want to use the editor, see [Running the Editor](#running-the-editor) first.
 2. Start the web service using `(restart)` in [dk.cst.dannet.web.service](src/main/dk/cst/dannet/web/service.clj) — available at `localhost:3456`
 3. Run the frontend with shadow-cljs:
    ```shell
@@ -162,13 +162,22 @@ DanNet requires Java and Clojure's [official CLI tools](https://clojure.org/guid
 
 Most changes can be tried in the REPL without restarting the web service. Run the tests with `clojure -X:validate:test`, where the `:validate` alias adds the validators that the DMLex tests need.
 
-DanNet runs without a changes repository, as a site without the [editor](doc/editor.md). To get the editor, set the `DANNET_CHANGES` environment variable to the merged file of a changes repository before you start the nREPL:
+### Running the Editor
 
-```shell
-DANNET_CHANGES=../DanNet-changes/merged.edn clojure -M:nrepl
-```
+The [editor](doc/editor.md) is turned off by default. It needs the changes that have been merged since the last release, which are stored in a separate repository: [kuhumcst/DanNet-changes](https://github.com/kuhumcst/DanNet-changes) (private for now).
 
-The site then has edit mode and shows the changes that are merged there on top of the release. It makes them in memory when it starts, and the database stays the release.
+1. Clone it, e.g. next to your DanNet checkout:
+   ```shell
+   git clone https://github.com/kuhumcst/DanNet-changes.git ../DanNet-changes
+   ```
+2. Start the nREPL with the `DANNET_CHANGES` environment variable pointing to the `merged.edn` file in the clone:
+   ```shell
+   DANNET_CHANGES=../DanNet-changes/merged.edn clojure -M:nrepl
+   ```
+
+The web application now has an edit mode, and its pages include the merged changes. They are applied in memory, so the database itself isn't modified.
+
+After pulling new changes, run `(instance/reset-db! false)` followed by `(restart)` to load them.
 
 ### Testing a Release Build
 
@@ -242,10 +251,10 @@ When releasing a new version of the database:
 1. Set `to` in [dk.cst.dannet.release](src/main/dk/cst/dannet/release.clj) to the
    new version, leaving `from` on the release being bootstrapped from. The
    release-specific changes in `make-release-changes!` only run once the two
-   differ. The build then makes the merged changes of the file that the
-   `DANNET_CHANGES` environment variable names (see above). Check that it is
-   set: without it, the build logs a warning and the release gets no merged
-   changes.
+   differ. The build then also applies the merged changes from the file that
+   `DANNET_CHANGES` points to (see [Running the Editor](#running-the-editor)).
+   Make sure that the variable is set: otherwise the build only logs a warning
+   and the release is built without those changes.
 
 2. Build the database via REPL in `dk.cst.dannet.web.service`:
    ```clojure
