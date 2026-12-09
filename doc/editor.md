@@ -252,7 +252,7 @@ time that it is saved at. Nothing takes a change from the editor directly
 yet, so a file is how a change leaves it.
 
 A saved file becomes a change of the next release when its pull request is
-merged in the dataset repository. The merge job there calls `accept-files!`
+merged in the changes repository. The merge job there calls `accept-files!`
 in [change.repository](/src/main/dk/cst/dannet/change/repository.clj), which
 gives each new entry a permanent ID, e.g. `dn:synset-e12` in place of
 `dn:new-synset-1`. A temporary ID only means something inside its own file,
@@ -260,7 +260,7 @@ so two files can both have `dn:new-synset-1`. The next number of each kind
 follows the highest one in the accepted files, of this release and of the
 earlier ones, so no count is kept anywhere.
 
-The release build reads `merged.edn` of the dataset repository, which the
+The release build reads `merged.edn` of the changes repository, which the
 merge job writes with every accepted change (see `changes` in
 [release](/src/main/dk/cst/dannet/release.clj)).
 

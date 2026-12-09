@@ -192,7 +192,7 @@
 
 (defn release-changes
   "The changes of this release (see dk.cst.dannet.change), read from the
-  merged file of the dataset repository at release/changes. Throws when the
+  merged file of the changes repository at release/changes. Throws when the
   file isn't there or isn't a change file, since a build without its changes
   looks like any other."
   []

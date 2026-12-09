@@ -27,7 +27,7 @@ speaks for and against it, and what isn't settled.
 ## The direction
 
 Each contributor edits their own copy of DanNet in the browser and sends the
-result to a dataset repository on GitHub as a pull request. DanNet's server
+result to a changes repository on GitHub as a pull request. DanNet's server
 stores nothing about the edits, so it needs no login, no roles and no store of
 proposals.
 
@@ -39,7 +39,7 @@ These words have a fixed sense here:
   and not yet sent anywhere.
 - The **snapshot** is the last release with every merged change file applied,
   in order.
-- A **curator** is someone who can merge a pull request in the dataset
+- A **curator** is someone who can merge a pull request in the changes
   repository.
 
 The first report uses other words: an editor there is a contributor here, a
@@ -50,12 +50,12 @@ The direction has these parts:
 1. **The editor is local.** The pending changes are kept in the browser's
    storage. They can be saved as a change file, and a change file can be loaded
    into the editor again.
-2. **A pull request is a proposal.** The change file goes to the dataset
+2. **A pull request is a proposal.** The change file goes to the changes
    repository with a text that says what was changed, why, and by whom. At
    first the contributor uploads the file on GitHub by hand.
 3. **A curator accepts it by merging.** CI checks the file of each pull request
    against the snapshot, and a curator merges it when the check is green.
-4. **The data is built in the dataset repository.** It holds the change files,
+4. **The data is built in the changes repository.** It holds the change files,
    and its CI builds the snapshot from them. A release is a snapshot that gets
    a version.
 5. **The editor works from the snapshot.** The browser fetches the merged
@@ -112,7 +112,7 @@ different files, so they can be built side by side.
 - **The check:** `db/shapes.clj`, `web/edit.clj` and `web/service.clj`.
 - **The browser:** the editor in `web/ui/edit/`, with `change.cljc`,
   `web/app.cljc` and `web/ui/model.cljc`.
-- **The dataset repository:** a new repository, with no code from this one.
+- **The changes repository:** a new repository, with no code from this one.
 
 | # | Piece | Area | Needs |
 | --- | --- | --- | --- |
@@ -121,8 +121,8 @@ different files, so they can be built side by side.
 | 3 | A change file can be loaded into the editor | Browser | nothing |
 | 4 | The check takes merged changes as a base | Check | nothing |
 | 5 | The check runs in production | Check | 4 |
-| 6 | The dataset repository | Dataset | 5, and a decision |
-| 7 | The release build takes its changes from the dataset repository | Build | 1 and 6 |
+| 6 | The changes repository | Repository | 5, and a decision |
+| 7 | The release build takes its changes from the changes repository | Build | 1 and 6 |
 | 8 | The editor works from the snapshot | Browser | 2, 4 and 6 |
 | 9 | New entries get permanent IDs | Build | nothing |
 | 10 | Other contributors | Browser | 5, 8 and 9 |
@@ -149,7 +149,7 @@ What the pieces add up to:
 
 This piece was built on 7 December 2026. The release build read the `.edn`
 files in `resources/changes/` sorted by name. Piece 7 has since moved the
-files to the dataset repository, where a correction to a release is a new
+files to the changes repository, where a correction to a release is a new
 file.
 
 ### 2. Pending changes are kept in the browser and can be saved
@@ -256,13 +256,14 @@ Memory is not a problem. During that check, the memory in use after each
 garbage collection stayed within 10 MB of what it was before, so production's
 heap of 1500 MB is enough for it.
 
-### 6. The dataset repository
+### 6. The changes repository
 
 Change files then live apart from the code.
 
-The content of the repository was built on 8 December 2026 as a local folder,
-`DanNet-dataset` beside the code. It is not on GitHub yet, and its name is not
-decided. The folder has:
+The repository was built on 8 December 2026. It is
+[kuhumcst/DanNet-changes](https://github.com/kuhumcst/DanNet-changes) on
+GitHub, private for now, with a checkout in the folder `DanNet-changes` beside
+the code. It has:
 
 - **`changes/`** for the change files of the next release, and **`released/`**
   for those of earlier releases. Every accepted file stays in one of the two,
@@ -280,7 +281,7 @@ decided. The folder has:
   a release asset (see "What was measured").
 - **A pull request template:** what was changed, why, and who made the
   changes.
-- **A README** on how to propose a change, with the licence of the data.
+- **A README** on how to propose a change.
 - **A local run of both workflows** (`test/workflows.bb`, for Babashka). A
   bare repository in a temporary folder stands in for GitHub, and a site on
   the same computer answers the check. The script runs the steps of the
@@ -298,9 +299,18 @@ file that isn't a change file fails its job with one line that says so.
 
 What is left before it works on GitHub:
 
-- **Name the repository and put it on GitHub,** with `deps.edn` naming a
-  commit of DanNet in place of the folder beside it.
+- **Make it public,** once the workflows have run there. The release build
+  can't fetch from a private repository (piece 7).
 - **Deploy the check** (piece 5) to production, which the check job calls.
+- **Leave the changes that a site has already out of the base.** The check
+  job sends every merged change as the base, and the site makes them on top
+  of its data. But a site that is built from this code has the merged
+  changes in its data already, since the build makes them whenever a release
+  is in progress. The base then fails at its first change. This showed on
+  8 December 2026, when the two real change files moved into the repository.
+  "The direction" above says that a server shows the last release, and the
+  build doesn't work that way. Either the check leaves out the changes that
+  its site was built with, or a site's database stops at the release.
 - **Protect the main branch,** so that only a pull request with a passed
   check can be merged. Two settings matter:
   - *Branches have to be up to date before a merge.* A check runs when a
@@ -311,18 +321,20 @@ What is left before it works on GitHub:
     until a curator repairs main.
   - *The merge job may push to main.* It commits the IDs and `merged.edn`
     there itself, which a rule that asks for pull requests would refuse.
-- **Try it on GitHub.** The local run skips the actions that set up Java and
-  Clojure, and it can't show when a workflow starts or what its token may
-  do. The first pull requests in a test repository show that.
-- **Confirm the licence line** of the README and the template (see "Open
-  questions").
+- **Try the check on GitHub.** The merge workflow ran there on the first
+  push, on 8 December 2026: the push started it, the actions that set up Java
+  and Clojure worked, and the job fetched DanNet's code at the commit that
+  `deps.edn` names. It had nothing to commit, so its push to main is still
+  untried. So is the check workflow, which needs a first pull request.
+- **Decide the licence line.** The README and the template say nothing about
+  a licence for now (see "Open questions").
 
-### 7. The release build takes its changes from the dataset repository
+### 7. The release build takes its changes from the changes repository
 
 This piece was built on 8 December 2026, against the local folder. The build
 reads `merged.edn` at the place that `changes` in `release.clj` names, and it
 stops when the file isn't there or isn't a change file. The two change files
-that were in `resources/changes/` are in `changes/` of the dataset folder,
+that were in `resources/changes/` are in `changes/` of that folder,
 named after the times of their commits. The build reads the same twelve
 changes as before, so the database keeps its name.
 
@@ -339,10 +351,10 @@ What is left:
   A start of the site then doesn't need GitHub.
 - **Do both before this branch goes to `master`.** The tests on GitHub and the
   production image have no folder beside the code.
-- **Pin the code.** The dataset repository names the commit of DanNet's code
+- **Pin the code.** The changes repository names the commit of DanNet's code
   that a release is built with, so a change in the code can't change the data
   unnoticed.
-- **A built snapshot comes later.** The dataset repository can build a database
+- **A built snapshot comes later.** The changes repository can build a database
   or RDF files from the merged file and publish them when someone needs them
   (see "Open questions").
 
@@ -408,7 +420,7 @@ Two things follow:
 Someone else can then make changes and propose them.
 
 - **Serve the rest of the editor's routes in production.**
-- **Link from the editor to GitHub's page for adding a file** to the dataset
+- **Link from the editor to GitHub's page for adding a file** to the changes
   repository. For someone without write access, GitHub makes a fork and a pull
   request from that page.
 - **Say in the editor what becomes public:** the changes, the reason and the
@@ -521,16 +533,16 @@ The picks are suggestions. A pick is only decided where the table says so.
 | --- | --- | --- |
 | Is the editor branch merged to `master` before the pieces are built? | Yes, when the branch is ready for it. Each piece can then be a short branch with its own pull request. Otherwise the pieces are commits in a row on one branch. | Piece 1 |
 | What accepts a change file once it is a pull request? | Decided on 8 December 2026: a job that runs when the pull request is merged, so the IDs are given in the order of the merges. | Piece 6 |
-| Where is the dataset repository, and who can merge? | In the same GitHub organisation as the code, with one curator at first. | Piece 6 |
+| Where is the changes repository, and who can merge? | In the same GitHub organisation as the code, with one curator at first. | Piece 6 |
 | What does CI run to check a pull request? | Decided on 8 December 2026: the site's check route, which then goes to production before the rest of the editor. | Piece 6 |
 | What is a snapshot that others can fetch: a database, RDF files, or only the merged change files? | Only the merged file at first. A database is built when someone needs one. | Piece 6 |
 | Who names a change file, and what decides the order? | The editor names the download with the UTC time, CI checks the name, and the build reads the files by name. | Piece 6 |
 | Does a broken rule block a merge? | A violation does and a warning doesn't, as in the release build today. | Piece 6 |
-| Are the change files of a release kept? | Yes, moved to a directory named after the release. | The first release from the dataset repository |
-| How does a snapshot become a release? | By hand, when a curator decides. One command then does the build, the exports and the GitHub release. | The first release from the dataset repository |
+| Are the change files of a release kept? | Yes, moved to a directory named after the release. | The first release from the changes repository |
+| How does a snapshot become a release? | By hand, when a curator decides. One command then does the build, the exports and the GitHub release. | The first release from the changes repository |
 | What happens to open pull requests and saved files at a release? | CI checks the open pull requests again. The editor warns when a loaded file names an older release. | Piece 8 |
 | May contributors be asked to have a GitHub account, and may their proposals be public? | Yes for the first group, once it is clear what KU requires. | Piece 10 |
-| Which licence covers a contribution? | CC BY-SA 4.0, stated in the README of the dataset repository and in the pull request template. | Piece 10 |
+| Which licence covers a contribution? | Not decided. CC BY-SA 4.0 is the licence of the data, and the README and the pull request template of the changes repository say nothing yet. | Piece 10 |
 | How does someone without a GitHub account contribute? | They send a saved file to a curator, who opens the pull request. | Someone asks |
 | What does a conflict look like when two people share pending changes? | No pick yet. | Shared work |
 
@@ -594,7 +606,7 @@ closes all of them (see "Later").
 - **Two green pull requests that don't agree.** Both pass against the same
   snapshot, the first is merged, and the second is now stale. CI has to check
   the open pull requests again when the merged file changes.
-- **Two repositories that need each other.** The dataset repository builds with
+- **Two repositories that need each other.** The changes repository builds with
   a pinned commit of the code, and the code project fetches the snapshot. The
   order of a release across the two has to be written down.
 - **A build in CI.** According to the first report, a free runner on GitHub has

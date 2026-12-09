@@ -310,7 +310,7 @@ When releasing a new version of the database:
    ```
 
 10. Bump `from` to the new version and set `to` to `"SNAPSHOT"`. Clear out the
-   release-specific block in `make-release-changes!`. In the dataset
+   release-specific block in `make-release-changes!`. In the changes
    repository, move the change files from `changes/` to a folder for the
    release in `released/`: their changes have now shipped, and the files still
    say which IDs are taken. This readies the next cycle.

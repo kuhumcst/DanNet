@@ -1,0 +1,654 @@
+# Merged changes: what a site shows and what the editor works from
+
+This is a plan for the next step of phase 3 of the DanNet editor. It was
+written on 8 December 2026 and extended the day after, and nothing in it is
+built yet.
+
+A change to DanNet is proposed as a change file, checked, and merged in the
+changes repository (see [the direction of phase 3](/doc/editor-phase-3-direction.md)).
+A merged change is accepted but not released. This document answers one
+question: **where do merged changes live until the next release, and who
+sees them?** It also lists the ways of building this that look right and
+would have to be redone.
+
+The plan was checked twice against the code by readers who hadn't written
+it, and the risky parts were tried in the running development server. What
+was tried is under "What the research found". Two parts were added on 9
+December 2026 and only I have read them: an editing site that takes in
+merges by itself, and one server for readers and editors.
+
+## In short
+
+- **The problem.** The check of a pull request fails for every pull request
+  when it asks a site that was built from source. Such a site has the merged
+  changes in its database, and the check makes them a second time.
+- **The rule.** A database holds a release and nothing more. Merged changes
+  are a layer on top of it that is made in memory and never written to it,
+  except when a release is produced.
+- **The finding.** A server can hold that layer itself at almost no cost. An
+  editor then sees merged work on every page, in search and in lookups, and
+  the browser doesn't apply merged changes at all. The direction listed this
+  for later ("The snapshot on the server"). It should replace the browser
+  part of piece 8, not follow it.
+- **What people see.** Three layers: the release, the merged changes and
+  your own pending changes. Edit mode off shows the first, and edit mode on
+  shows all three.
+- **The plan.** Four steps. The first, set for 9 December 2026, makes a
+  database built from source hold the release, which repairs the check. The
+  second gives an editing site the layer and keeps it current. The third
+  puts both views in one server, before others are invited. The fourth can
+  wait.
+
+## The problem
+
+Take the first change of the merged file about links to the Open English
+WordNet:
+
+```clojure
+{:retract #{[:dn/synset-37515 :wn/eq_synonym :en/oewn-09381255-n]}}
+```
+
+1. The release of 2 October 2026 has that link.
+2. The change file that removes it is merged.
+3. A site is built from source: the release, with every merged change made.
+   The link is gone from its data.
+4. A pull request arrives. The check job sends the site every merged change
+   as the base, and the file to check. The site makes the base first.
+5. The first change of the base can't be made, since the link is gone
+   already. The check fails before it looks at the file.
+
+The check job assumes that a site has the release. A build from source
+doesn't work that way: it makes the changes of the next release whenever
+`to` and `from` in `release.clj` differ, and `to` has been `"SNAPSHOT"`
+since 28 October 2026. Nothing showed this until 8 December 2026, when the
+changes repository got its first merged files.
+
+The public site is not affected. It starts with `--no-bootstrap`
+(`docker/dannet/start.sh`), which opens the database that was built for the
+release and never builds one. So wordnet.dk already holds the release.
+
+## The rule
+
+| | Starts from | Merged changes |
+| --- | --- | --- |
+| The public site | the release | not made |
+| An editing site | the release | made in memory, and again after each merge |
+| The check | the release | made in memory for each check |
+| The build of a release | the release | written to the new database |
+
+An **editing site** is a site whose pages show the release with the merged
+changes. The site on your own computer is one. The public site isn't, until
+step 3 gives it both: the release for readers and the layer for edit mode.
+
+Two things follow:
+
+- **A database is the same wherever it is built,** and what differs between
+  sites is only whether the layer is on.
+- **A database is no longer rebuilt at every merge.** The labels of its blank
+  nodes then stay the same from one start to the next. The editor keeps
+  pending changes to a blank node by that label, and today every merge
+  breaks them.
+
+"The release" needs one qualification. A database that is built from source
+holds the files of the release, plus the English and FrameNet data that the
+code fetches. It is not the same bytes as the database of the public site.
+The differences that are known:
+
+- **The FrameNet graph lacks `skos:inScheme`.** It is rebuilt from PreMOn,
+  and only `add-in-scheme!` marks it, which runs when a release is produced.
+- **The metadata and the statistics are written again** from the code as it
+  is now.
+- **The English data follows the versions in `release.clj`.** A new version
+  of the Open English WordNet between releases changes every database that
+  is built from source, and not the public one.
+
+## What a reader and an editor see
+
+The data has three layers:
+
+- **The release:** what is published and can be downloaded.
+- **The merged changes:** accepted in the changes repository and not yet
+  released.
+- **Your pending changes:** only in your browser.
+
+Edit mode off shows the release. Edit mode on shows all three, and one line
+in the editor says what they are, e.g. "the release of 2 October 2026, with
+12 merged changes and 3 of your own".
+
+So edit mode is the switch between the release and the snapshot, and there
+is no other control for it (see wrong turn 16).
+
+For a contributor it goes like this:
+
+1. You turn on edit mode, and the line says what you are working from.
+2. You make changes, check them, save the file and open a pull request.
+3. The pull request is checked and merged.
+4. A little later the line counts one merged file more. A new entry of yours
+   has its permanent ID and its own page, and the editor offers to empty your
+   pending changes, since your file is now merged.
+5. You turn edit mode off to see what readers see.
+
+Point 4 is why a site takes in merges by itself (step 2). Without that,
+someone has to start the server again before a merged change shows.
+
+Until step 3, a site has one view. The site on your computer then shows the
+snapshot with edit mode on or off, and the public site shows the release.
+
+## What the research found
+
+### A layer in memory is cheap
+
+I made the layer in the running development server and read pages from it
+through the functions that serve the site.
+
+| What | Result |
+| --- | --- |
+| Making two changes on top of the release | 1 ms |
+| Setting up inference over the layer | 20 to 30 ms |
+| The first read of the dog synset's page from the layer | 170 ms |
+| The first read of the largest synset's page ("person") | 2.0 s |
+| A page that was read before | under 1 ms |
+| Memory after these reads | about 40 MB more |
+
+One of the two changes made a new sense. It had a page of its own, with the
+relations that inference adds (`ontolex:isSenseOf`,
+`ontolex:isLexicalizedSenseOf`). A lookup by its label found it in the
+layer and not in the release, and its synset listed it.
+
+The direction measured the other half earlier: making 1000 merged changes
+takes 0.4 seconds, and a check on top of them takes no longer than one
+without.
+
+### Two things have to be right for it to work
+
+Both were found by reading and then tried.
+
+- **Transactions.** The database only answers inside a transaction.
+  Theophrastus finds the right database for a graph by the kind of graph, and
+  it doesn't know the kind that a layer is. Reads from the layer then fail
+  with "Not in a transaction". In the test, a database map named the
+  database whose transactions it uses, with one extra key, and whole pages
+  came from the layer.
+- **Which graph a value is in.** Edit mode only opens a value that is in the
+  `dn:` graph. The check joins its graphs in a way that loses this, and a page
+  read from such a layer has every value locked. With the graphs joined as a
+  view (`GraphView/createUnionGraph`), the page had the same origins as on
+  the site today, and the merged value on it could be edited.
+
+### What a database costs
+
+A build takes about three minutes and makes a database of 6 GB. The folder
+`db/tdb2` on the development computer holds six of them, since every change
+to what goes into a database gives it a new name. With merged changes in the
+database, every merge costs one more of each.
+
+### What a release is made of, besides change files
+
+When `to` differs from `from`, the build does more than make the change
+files:
+
+- **It runs release code that isn't a change file.** Today that is
+  `retype-long-literals!`, which rewrites the `xsd:long` literals of two
+  graphs.
+- **It writes derived values again for the whole data:** the labels of
+  synsets, their short labels, `ontolex:evokes` and `skos:inScheme`. Two of
+  these runs are new since the last release (`regenerate-synset-labels!`
+  and `regenerate-evoked-synsets!`), so the next release differs from the
+  last one in more than its change files.
+- **It writes `to` as the version** of each dataset, which the exports and
+  the statistics also use.
+
+The layer can't hold any of that. It has the merged change files and the
+derived values of what they touch, which `derive!` in db.derived writes for
+the check already. One derived value is missing there: the short label of a
+synset only comes from the run over the whole data. So after a merged
+change to the senses of a synset, the layer shows its old short label.
+
+### What a site keeps from its data
+
+A site works several things out from its data when it starts, and keeps
+them:
+
+- **As files in `db/cache/`, by name alone:** the search index, the
+  hypernym, hyponym and meronym graphs (see web.instance).
+- **In memory, by the database they came from:** whole pages
+  (`expanded-entity`), the ancestry of a synset and the lookup of labels.
+- **In memory, without the database in the key:** the results of SPARQL
+  queries (web.sparql).
+
+All three matter as soon as one server has two views of the data, or swaps
+one for another.
+
+### Making the layer again in a running server
+
+On 9 December 2026 I timed what a site has to make again after a merge, in
+the running development server:
+
+| What | Time |
+| --- | --- |
+| The layer and its inference | 20 to 30 ms |
+| The search index | 1.6 s |
+| The hypernym graph | 1.6 s |
+| The hyponym and the meronym graph | under 0.1 s each |
+
+That is a little over 3 seconds. The site already has the function for the
+swap: `reset-derived!` in web.instance replaces these structures, and
+development uses it when the database is rebuilt. `reset-cache!` in
+web.sparql empties the results of SPARQL queries, and the pages that are
+kept in memory can be emptied too.
+
+A swap while the server answers requests was not tried, and the times are
+from the development computer.
+
+### One server with two views
+
+- **About thirty places read the one database of the site** (`instance/db`):
+  the code that serves pages, search, SPARQL and the editor.
+- **What a site keeps from its data exists once,** as above.
+- **A page already varies by cookie** (`Vary: Cookie`), so a browser can keep
+  two views of one address apart.
+- **The edit mode cookie only counts in development** today.
+- **The public site runs with 1500 MB of memory** (`-Xmx1500m` in
+  `docker/dannet/start.sh`). Whether two views fit is not measured.
+
+## The plan
+
+### Step 1: a database built from source holds the release
+
+This is the next step to build, set for 9 December 2026. It repairs the
+check and removes the need for the changes repository when a site is built.
+
+- **`to` equals `from` between releases.** `to` in `release.clj` becomes
+  `"2026-10-02"`. Setting it to a new version is what produces a release, as
+  step 1 of the release workflow in the README already says.
+- **The name of a database only follows what goes into it.** While `to`
+  equals `from`, the name leaves out the merged file and the hashes of the
+  code that only runs for a release: `make-release-changes!`,
+  `apply-changes!`, `retype-long-literals!`, `add-in-scheme!`, the
+  `regenerate-` functions and the four functions of db.derived. `->dannet`
+  then doesn't read the merged file at all. Without this, step 2 would
+  rebuild the same database each time it touches db.derived.
+- **The test of the merged file loses three claims and keeps one.** The
+  check refuses a change of the wrong form, the merge job gives the IDs, and
+  the build stops at a temporary ID or at an entry that exists. "A build
+  stops when its changes aren't there" stays, and it needs no folder beside
+  the code.
+- **One case more in the local run of the workflows:** the two real change
+  files as pull requests, checked on top of each other. This is the case
+  that failed. It has to come before the last cases of the script, which
+  leave the main branch broken on purpose.
+- **Exports and statistics only run for a release.** With `to` equal to
+  `from`, `export-stats!` would write over the numbers of the last release.
+  They should refuse to run then.
+- **The documents:** the release workflow in the README, the docstring of
+  `to`, and the direction, where "the server shows the last release" is then
+  true for every site.
+
+Done when:
+
+- the command that failed on 8 December 2026 passes against the site on your
+  computer, run in the folder of the changes repository:
+  `CHECK_URL=http://localhost:3456/dannet/edit/check clojure -X dk.cst.dannet.change.repository/check :file '"changes/2026-11-27T1406-stray-spaces.edn"'`
+- the local run of the workflows passes with the new case;
+- the suite passes in a checkout that has no changes repository beside it.
+
+What it costs:
+
+- **One rebuild of the database,** about three minutes and 6 GB, on each
+  computer. All the edits above change the name, so they go in together.
+- **Pending changes in your browser lose their place on pages,** where they
+  are changes to a blank node. A rebuild gives every blank node a new label.
+  The changes page, the check and the save still work, since they go by the
+  place of a node. Save your pending changes as a file first.
+- **The site on your computer shows the release** until step 2. Gone from
+  its data: the two merged fixes ("faldereb" has its stray space again, and
+  the dangling links to the Open English WordNet are back), the rewritten
+  `xsd:long` literals, and the synset labels and `ontolex:evokes` values that
+  the two new runs wrote.
+
+### Step 2: an editing site has the merged changes in memory
+
+This gives back most of what step 1 takes away, and it replaces the browser
+part of piece 8.
+
+The first thing to build is one page of one entity, served from the layer
+through the normal route, with a `dn:` value on it that can be edited.
+Everything else rests on that. If it doesn't hold, stop there.
+
+- **Theophrastus:** a database map can name the database whose transactions
+  it uses (`transactional` in txn.clj). The functions there that make one
+  database from another drop such a key, so DanNet makes the databases of
+  the layer itself.
+- **One function makes the layer:** the release, the merged changes on top,
+  the derived values of what they touch, and the graphs joined as a view. It
+  makes each change with `resolve-change` and names of its own, as `pending`
+  does, so that it decides the labels of new blank nodes.
+- **The site's database map gets two keys.** `:dataset` stays the database,
+  which the check, the compaction and the exports need. `:dn` is the `dn:`
+  graph that the site shows, and `:merged` is the list of merged changes.
+  `:base` and `:inference` are the layer's. The five places that take the
+  `dn:` graph out of `:dataset` today read `:dn`: the search index, the
+  lookup of words, the removal, the reference counts and the load. Left
+  alone, they would read the release without saying so.
+- **The layer is on by a setting,** and only while `to` equals `from`. A
+  build of a release has written the merged changes into the database, so a
+  layer on top would make them twice. When the setting is on and the merged
+  file isn't there, the site stops at its start and says why.
+- **The check keeps starting from the release.** Its base is the one in the
+  request, also when that is empty, or the site's own merged list when the
+  request has no base at all. The check job always sends one, and the editor
+  never does.
+- **The base and the file have a limit each.** Today they share 1 MB. Since
+  the editor's check then carries no base, a file could pass in the editor
+  and be refused as too large on its pull request.
+- **The load reads a file against the layer,** so that a blank node it finds
+  is the same node that a page shows.
+- **The merged file names its files:** each file with the number of its
+  changes. Two things need it. A blank node that a merged change makes gets
+  a label from the name of its file, the place of its change in that file
+  and its own label there. And the editor can tell that a file is merged.
+- **The merged file names its release.** A site reads its own release from
+  its data and ignores a merged file that names another: it keeps the layer
+  it has, and the editor's line says so. Without this, the day of a release
+  takes the layer away from a site that still has the old release (see wrong
+  turn 10).
+- **An editing site builds what it keeps from its data in memory,** from the
+  layer, and doesn't read or write `db/cache/` (see wrong turn 18). That is
+  about 3 seconds when the site starts and after each merge.
+- **The site makes its layer again when the merged file has changed.** It
+  reads the file once a minute, from the checkout of the changes repository
+  beside the code, and compares it with the list that its layer was made
+  from. A merge reaches your computer when you pull that checkout. The new
+  layer is made beside the old one and swapped in when it is ready, with
+  what the site keeps from its data. A request that began on the old layer
+  ends on it. The pages that are kept in memory are emptied, or they would
+  keep the old layer alive.
+- **A merged file that can't be used leaves the site as it is.** If the file
+  isn't a change file, or one of its changes can't be made on the release,
+  the site keeps its layer and logs why. A site stops over such a file only
+  when it is starting.
+- **An editing site sends its pages and lookups without a cache time.** They
+  are kept for a day in the browser today.
+- **The editor says what it works from,** e.g. "the release of 2 October
+  2026, with 12 merged changes and 3 of your own".
+- **Pending changes that are merged leave the editor.** Once your own file is
+  merged and the site has taken it in, the layer has your changes and the
+  browser still has them as pending. A new entry would show twice, and saving
+  would make it twice: the merged one has a permanent ID and the pending one
+  a temporary ID, so no check refuses it. The editor remembers the name of
+  the file that it saved, and offers to empty the list when the layer has a
+  file of that name. A control on the changes page empties it by hand, for a
+  file that was renamed.
+
+Done when, on an editing site:
+
+- a page shows a value that a merged change added, and the value can be
+  edited;
+- the page of an entry that a merged change made opens, search finds it, and
+  a typed ID of it is accepted;
+- a removal lists a reference that a merged change added;
+- a file that builds on a merged change loads, and its check passes;
+- a merged file that arrives while the site runs shows on its pages within a
+  few minutes, and a pending change to a blank node of an earlier merged
+  file keeps its place;
+- after your own file is merged and the site has taken it in, nothing shows
+  twice;
+- a merged file that is broken, or that names another release, leaves the
+  running site as it was;
+- a site with the layer off shows the release, and the exports refuse to run
+  on a site with the layer on.
+
+### Step 3: one server for readers and editors
+
+The direction has other contributors edit on the public site (piece 10).
+Readers there must keep seeing the release, so that server needs both views.
+This step comes before piece 10 and can wait until then. It can be built and
+tried on your computer, where edit mode works today.
+
+Start by measuring, before any route is touched. Start the server with the
+memory of the public one (`-Xmx1500m`), make a layer beside the release from
+the REPL as the trial did, and read many pages from both. If they don't fit,
+the other way is a second hosted site for editing. It needs its own copy of
+the database, since two servers can't open the same one.
+
+- **Edit mode picks the view,** for every route: off is the release, and on
+  is the layer.
+- **Each request gets its view.** About thirty places read the one database
+  of the site today, and they take the view of their request instead.
+- **What a site keeps from its data exists once for each view:** the search
+  index, the three graphs and the autocompletion.
+- **The results of SPARQL queries get the view in their key.** Readers and
+  editors would otherwise get each other's answers.
+- **Every route that answers from the data varies by cookie,** as pages do
+  today, so that a browser keeps the two views apart.
+- **The public site fetches the merged file from GitHub,** which needs the
+  repository to be public. The copy there can be a few minutes behind a
+  merge.
+- **Readers come first.** A public site that can't fetch or use the merged
+  file starts anyway, shows the release in both views, and says so in the
+  editor's line.
+- **Downloads stay the files of the release.**
+
+Done when, on one server:
+
+- with edit mode off, every page, search and query answers as the release
+  does, also after a merge;
+- with edit mode on, the list under step 2 holds;
+- the site starts with GitHub out of reach;
+- memory stays within the limit of the public site with both views in use.
+
+### Step 4: later, and only when needed
+
+- **The check refuses a base for another release.** The check job would
+  send the name of the release that the merged file has.
+- **Marks on the values that came from a merged change,** with a link to its
+  pull request.
+- **The short label of a synset in the layer.**
+- **The rank of a merged synset in search.** It comes from a file of the
+  release, so a new synset comes last.
+
+## Wrong turns
+
+Each of these looked like the next thing to build.
+
+### 1. Applying merged changes in the browser
+
+This is piece 8 as the direction has it: the browser fetches the merged
+file and applies it to the data of each page.
+
+It only reaches the page on the screen. Search, lookups, removals, the pages
+of new entries and the values on other pages would still come from the
+release, and the direction lists them under "What the browser can't cover".
+It also says what closes them all at once: the layer on the server. Building
+the browser part first means building it to be replaced.
+
+A trace of the editor's code showed how large the browser part is:
+
+- **No code applies a change to the data of a page.** Only the server makes a
+  change, on a graph. The test code that the direction mentions wasn't kept.
+- **Merged and pending can't share one list.** About thirty places draw
+  tints, buttons and counts from the pending changes, and the functions that
+  edit the list cancel and rewrite changes inside it.
+- **The page data would need more than values:** the origin of each added
+  value, or it is locked; the label of each added resource; and the values
+  that the build derives, such as the label of a synset.
+- **An entry that a merged change made has no page.** The page of a new entry
+  is only served for a temporary ID, and so is everything else about a draft.
+- **A removal would be wrong in its triples,** not only in its counts, for an
+  entry that a merged change touched.
+
+### 2. Skipping what the site already has
+
+This was my first proposal on 8 December 2026: keep merged changes in the
+database, and let the check drop from its base what the site was built
+with.
+
+Every merge would rename the database, which costs three minutes and 6 GB,
+and gives every blank node a new label. The browser would later need the
+same skipping logic. And a site would have to say which merged changes it
+holds, which nothing records today.
+
+### 3. Keeping `"SNAPSHOT"` and only not making the changes
+
+The data of a site would call itself "SNAPSHOT" while being the release.
+The version is written into the data and read by the exports, so `to` has to
+be the release itself.
+
+### 4. Checking on the layer
+
+The check job sends every merged change as the base. On the layer they
+would be made twice, which is the problem this plan starts from. The check
+always starts from the release.
+
+### 5. Letting a request set the layer
+
+The check gets the merged list in each request, so an editing site could
+take its layer from the newest list it has seen. Anyone can call the check.
+What editors see would then be whatever the last caller sent.
+
+### 6. A dataset class of our own
+
+Jena lets you write a dataset that answers for the layer and passes its
+transactions to the database. Queries reach a dataset by several paths, and
+each would have to be right. Naming the database for transactions is a few
+lines and was enough in the test.
+
+### 7. Putting the layer under `:dataset`
+
+It looks like the one key to swap. The check needs the release there, and
+so do the compaction and the exports. A dataset that isn't the database also
+loses its transactions in every function that takes a graph out of it.
+
+### 8. Using the check's way of joining graphs for pages
+
+The check joins the graphs of the layer with `.getUnionGraph`, which is
+enough for validating. A page read through it has every value locked in
+edit mode, since the origin of a value is lost. The test showed both: locked
+with that join, and as today with a view.
+
+### 9. Two inference models in production, unmeasured
+
+Step 3 puts the release and the layer in one server. Inference keeps a cache
+for each, and the production machine has little memory to spare. Step 2
+avoids the question: an editing site has the layer only. Step 3 starts by
+measuring it, before anything is built on the answer.
+
+### 10. The day of a release
+
+Four things can go wrong between the two repositories:
+
+- **The order.** The base of a check is every file in `changes/`. If those
+  files move to `released/` before the public site has the new release,
+  checks run without the changes that are about to be released. If the site
+  changes first, the base is made twice. The second fails loudly, so that
+  is the order to follow.
+- **A merge during the release.** The build reads the merged file from a
+  checkout, and step 10 of the release workflow moves every file in
+  `changes/`. A file that is merged in between is filed as released without
+  having shipped. The build of a release has to name the commit of the
+  changes repository that it read, and step 10 moves the files of that
+  commit only. This keeps "name a commit" from piece 7, for the release
+  build alone.
+- **A layer during the release.** See step 2: the layer is off while `to`
+  differs from `from`.
+- **A merged file for another release.** At a release the files move to
+  `released/`, and the merged file is empty. A site that takes in the merged
+  file by itself, and still has the old release, would then show that
+  release without the changes that were merged. So the merged file names its
+  release, and a site ignores one that names another (step 2). A site reads
+  its own release from its data (`owl:versionInfo`), since the image of the
+  public site is built before `from` is bumped. The check job can send the
+  name too, so that a site refuses a base for another release (step 4).
+
+### 11. Labels of new blank nodes by their place in the merged file
+
+A merged change can make a blank node, e.g. a new form of a word. Made
+without care, it gets a random label each time the layer is made, and a
+pending change to it loses its place on the page when the site starts
+again.
+
+A label from the place of the change in `merged.edn` looks like the fix and
+isn't. The file is written whole in the order of the file names, so a file
+that lands in the middle shifts every later place. At a release the list
+starts again from nothing, and the same place then names another node. The
+label has to come from the name of the file (see step 2).
+
+### 12. One size limit for the base and the file
+
+A check takes a body of 1 MB, base included. The twelve merged changes of
+today are 2.4 kB, so the limit is near 5000 changes of that kind, and one
+removal of a large entry is far bigger. Waiting for the merged file to reach
+some size doesn't help: the browser lets through a file of 1 MB on its own,
+which with any base is over the limit on its pull request.
+
+### 13. Answers that the browser keeps for a day
+
+A page is sent with a cache time of one day, and so are the editor's lookups
+of words and synsets. After a merge, an editor can get an answer from before
+it. The check catches an edit that was made on stale data, so this costs
+time and no data.
+
+### 14. Fetching the merged file in the browser
+
+The direction has the browser fetch the merged file from GitHub. The
+content security policy of the site only lets the browser connect to DanNet
+itself, and the repository is private for now. With the layer on the
+server, the browser fetches nothing, so neither is in the way.
+
+### 15. New versions of the English data between releases
+
+The editorial rules look up English targets. If the version of the Open
+English WordNet in `release.clj` moves between releases, every site that is
+built from source checks against other data than the public site, and an
+editor's check and a pull request's check can disagree. Such a bump belongs
+with a release.
+
+### 16. A second switch for the view
+
+A control that picks the release or the snapshot, beside edit mode, gives
+four combinations. Two have no use. The edit tools on the bare release make
+changes against data that no check uses. The snapshot without the edit tools
+is edit mode where nothing is touched. Edit mode is the switch.
+
+### 17. A webhook from GitHub
+
+GitHub can call a site at each merge. That needs a secret on the server and
+a route that GitHub can reach, which the site on your computer doesn't have.
+Reading a small file once a minute is enough, and nobody waits longer than
+that for a merge to show.
+
+### 18. Calling `reset-derived!` as it is
+
+It is the function for the swap, but it empties `db/cache/`, and the
+structures are then written there again, now from the layer. A later start
+would read them back, also when the merged file changed while the site was
+down, and a site without the layer would read the layer's files. An editing
+site builds these structures in memory and leaves the folder alone.
+
+## What changes in the direction
+
+- **Piece 7** gets smaller. Only the build of a release writes merged
+  changes into a database, so building a site needs no copy of the merged
+  file. An editing site reads it while it runs. The build of a release still
+  has to name the commit that it read.
+- **Piece 8** changes most. "Fetch the merged file" and "apply the merged
+  changes to the data of each page" move from the browser to the server,
+  and "send the merged changes with each check" goes away for the editor.
+  What stays in the browser: say what the editor works from, and drop the
+  pending changes that are merged.
+- **"The snapshot on the server"** moves from "Later" to step 2.
+- **Piece 10** needs step 3 first. The editor's routes in production are of
+  little use on a site that can only show the release.
+
+## Open questions
+
+| Question | My suggestion |
+| --- | --- |
+| May Theophrastus get the few lines for transactions? | Yes. Without them, step 2 needs wrong turn 6. |
+| Is the layer on by default on your computer? | By a setting that your start of the site turns on. Off elsewhere, so a checkout without the changes repository still starts. |
+| Does the merged file become a map that names its files? | Yes. The reader takes a map already, and two parts of step 2 need the names. |
+| Where does the merged file get the name of its release? | From the newest folder in `released/`, which then needs a folder for 2 October 2026. Moving the files at a release changes the name too, so it can't be forgotten. |
+| What sets off a new layer? | The site reads the merged file once a minute. No webhook (wrong turn 17). |
+| Do two views fit in the memory of the public site? | Not known. Step 3 starts by measuring it. |
+| What about release code that isn't a change file? | Leave it out of the layer, say so in the editor's line about what it works from, and prefer change files for anything an editor should see. |
+| When does the public site get the check route? | Not part of this plan. It needs this branch on `master`. |

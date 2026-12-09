@@ -22,10 +22,10 @@
 
 (def changes
   "Where the changes of the version being produced are: the merged file of
-  the dataset repository (see dk.cst.dannet.change.repository). That is the
-  folder beside the code until the repository is on GitHub. It then becomes
+  the changes repository (see dk.cst.dannet.change.repository). That is its
+  checkout beside the code while the repository is private. It then becomes
   an address at a commit, which the build keeps a copy of on disk."
-  "../DanNet-dataset/merged.edn")
+  "../DanNet-changes/merged.edn")
 
 (def cor-version
   "The COR₁ edition the cor: graph is built from; named in the source file
