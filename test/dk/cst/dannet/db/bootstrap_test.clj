@@ -67,23 +67,42 @@ dn:word-2 ontolex:sense dn:sense-2 .")
   (set (theo/triples (theo/named-graph dataset prefix/dn-graph) '[_ _ _])))
 
 (deftest release-changes
-  (let [file    "test/change-files/real-data/fine.edn"
+  (let [file    "test/change-files/merged-files/fine.edn"
         nowhere "nowhere/merged.edn"
-        changes (fn [between-releases? file]
-                  (with-redefs [release/between-releases? between-releases?]
+        changes (fn [between-releases? from file]
+                  (with-redefs [release/between-releases? between-releases?
+                                release/from              from]
                     (bootstrap/release-changes file)))]
     (testing "a build between releases reads no file"
-      (is (nil? (changes true file)))
-      (is (nil? (changes true nowhere))))
+      (is (nil? (changes true "2000-01-01" file)))
+      (is (nil? (changes true "2000-01-01" nowhere))))
     (testing "the build of a release reads the file that is set"
-      (is (seq (changes false file)))
-      (is (nil? (changes false nil))
+      (is (= 2 (count (changes false "2000-01-01" file))))
+      (is (= [] (changes false "2000-01-01"
+                         "test/change-files/merged-files/none.edn"))
+          "also when nothing is merged")
+      (is (nil? (changes false "2000-01-01" nil))
           "and has no merged changes when none is set"))
     (testing "the build of a release stops at a file that it can't use"
-      (is (thrown? IOException (changes false nowhere)))
-      (is (thrown? ExceptionInfo
-                   (changes false
-                            "test/change-files/not-change-files/words.edn"))))))
+      (is (thrown? IOException (changes false "2000-01-01" nowhere)))
+      (is (thrown-with-msg? ExceptionInfo #"isn't a merged file"
+                            (changes false "2000-01-01"
+                                     "test/change-files/real-data/fine.edn")))
+      (is (thrown-with-msg? ExceptionInfo
+                            #"is for the release 2000-01-01, and the build starts from 2000-06-01"
+                            (changes false "2000-06-01" file))
+          "one for another release among them"))))
+
+(deftest releases
+  (let [release (fn [ttl] (bootstrap/release (util/ttl->dataset ttl)))]
+    (is (= "2000-01-01" (release "
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+<https://wordnet.dk/dannet/data> owl:versionInfo \"2000-01-01\" .")))
+    (is (nil? (release "
+@prefix dn: <https://wordnet.dk/dannet/data/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+dn:word-1 rdfs:label \"hund\" ."))
+        "a database that names no release")))
 
 (deftest changes-between-releases
   (doseq [dataset (entry-datasets)

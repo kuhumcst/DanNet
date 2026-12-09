@@ -333,6 +333,8 @@ When releasing a new version of the database:
    that is built from source then holds the new release, and none of the
    changes for the next one. Clear out the release-specific block in
    `make-release-changes!`. In the changes repository, move the change files
-   from `changes/` to a folder for the release in `released/`: their changes
-   have now shipped, and the files still say which IDs are taken. This
-   readies the next cycle.
+   from `changes/` to a folder in `released/` that is named after the new
+   version, e.g. `released/2026-12-24/`: their changes have now shipped, and
+   the files still say which IDs are taken. The merge job then writes the new
+   version into `merged.edn`, which a site or a build with another release
+   refuses. This readies the next cycle.

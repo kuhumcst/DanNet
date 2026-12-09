@@ -219,15 +219,33 @@
      (cond-> (change/rename (select-keys change [:add :retract]) names)
        (seq others) (update :retract (fnil into #{}) others)))))
 
+(defn- placed-nodes
+  "The labels of the blank nodes that the `change` makes, as a map of each
+  label to one that starts with `place`, a name for the change, e.g. _b1 to
+  _2026-12-07T1015-changes.0.b1."
+  [change place]
+  (into {}
+        (map (fn [label]
+               [label (symbol (str "_" place "." (subs (name label) 1)))]))
+        (change/new-nodes change)))
+
 (defn apply-change!
   "Make the `change` in `db` in one write transaction, resolved as
-  resolve-change does it, and return the plain change that was made."
-  [db change]
-  (txn/with-write-transaction db
-    (let [{:keys [retract add] :as plain} (resolve-change db change)]
-      (theo/retract! db (vec retract))
-      (theo/transact! db (vec add))
-      plain)))
+  resolve-change does it, and return the plain change that was made.
+
+  With a `place`, a name for the change, each blank node that it makes is
+  named after the place (see placed-nodes). Without, each gets a label that
+  no other node has."
+  ([db change]
+   (apply-change! db change nil))
+  ([db change place]
+   (txn/with-write-transaction db
+     (let [names (cond-> (bindings db change)
+                   place (merge (placed-nodes change place)))
+           {:keys [retract add] :as plain} (resolve-change db change names)]
+       (theo/retract! db (vec retract))
+       (theo/transact! db (vec add))
+       plain))))
 
 (defn layer
   "A buffered db of `db`, a db of a Dataset, with the `changes` made in its
@@ -236,13 +254,20 @@
   the :db and of the plain changes that were :made.
 
   `db` itself doesn't change, since a buffered db keeps what is written to
-  it in memory."
-  [db changes]
-  (let [layer (theo/buffered db)
-        dn    (theo/named-graph layer prefix/dn-graph)
-        made  (mapv #(apply-change! dn %) changes)]
-    (derived/derive! dn made)
-    {:db layer :made made}))
+  it in memory. With `places`, a name for each of the changes, the blank
+  nodes that the changes make have the same labels whenever the layer is
+  made."
+  ([db changes]
+   (layer db changes nil))
+  ([db changes places]
+   {:pre [(or (nil? places) (= (count changes) (count places)))]}
+   (let [layer (theo/buffered db)
+         dn    (theo/named-graph layer prefix/dn-graph)
+         made  (mapv #(apply-change! dn %1 %2)
+                     changes
+                     (or places (repeat nil)))]
+     (derived/derive! dn made)
+     {:db layer :made made})))
 
 (defn- place
   "The place of the blank `node` in the graph `g`, as change/locate-nodes

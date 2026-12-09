@@ -37,3 +37,10 @@
     "a long text" (str "[{:add #{[:dn/word-1 :dns/x \""
                        (apply str (repeat 100000 "x"))
                        "\"]}}]")))
+
+(def not-merged-files
+  "Texts that aren't merged files, with a name for each, which a site and
+  the build of a release refuse (see
+  dk.cst.dannet.change.repository/read-merged). A text that isn't a change
+  file isn't a merged file either."
+  (merge not-change-files (texts "not-merged-files")))

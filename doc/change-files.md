@@ -127,6 +127,29 @@ A file is named after the time that it was saved at, e.g.
 `2026-12-07T1015-changes.edn`. The files of a release are read in the order
 of their names.
 
+## The merged file
+
+The changes repository also has `merged.edn`, which its merge job writes.
+It holds the changes of every merged file in one vector, in the order of the
+file names:
+
+```clojure
+{:release "2026-10-02"
+ :files   [{:name "2026-11-10T1554-dangling-oewn-links.edn", :changes 10}
+           {:name "2026-11-27T1406-stray-spaces.edn", :changes 2}]
+ :changes [...]}
+```
+
+- `:release` is the release that the changes build on. A site or a build
+  with another release refuses the file.
+- `:files` lists the change files with the number of changes from each, so
+  the first 10 changes above come from the first file.
+
+A site with the editor and the build of a release read this file (see
+`read-merged` in
+[change.repository](/src/main/dk/cst/dannet/change/repository.clj)). A plain
+change file isn't a merged file.
+
 ## The code
 
 - [change](/src/main/dk/cst/dannet/change.cljc) has the functions that work on

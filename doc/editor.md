@@ -272,12 +272,17 @@ so two files can both have `dn:new-synset-1`. The next number of each kind
 follows the highest one in the accepted files, of this release and of the
 earlier ones, so no count is kept anywhere.
 
-The release build reads `merged.edn` of the changes repository, which the
-merge job writes with every accepted change (see `changes` in
-[release](/src/main/dk/cst/dannet/release.clj)).
+The merge job also writes `merged.edn`, which has every accepted change in
+one file (see [The merged file](/doc/change-files.md#the-merged-file)). Two
+things read it. A site with the editor applies its changes in memory, and
+the build of a release applies them to the database. A database that is
+built between releases holds the last release, without the merged changes.
 
-Only the build of a release reads that file. A database that is built
-between releases holds the last release, without the merged changes.
+A merged change can create a blank node, e.g. a new form of a word. The site
+labels such a node after its change file and the position of the change in
+that file (see `places` in change.repository), so the node keeps its label
+each time the site applies the changes. A pending change to the node then
+still finds it after a restart.
 
 The build of a release stops at a change with a temporary ID, which must
 never be released. It also stops at a change that makes an entry whose ID

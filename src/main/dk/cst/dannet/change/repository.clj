@@ -5,7 +5,8 @@
   A change file is proposed there as a pull request. The check job asks a
   DanNet site whether the file can be merged. Once it is merged, the accept
   job gives its new entries their permanent IDs and writes every merged
-  change as one file, which an editor and a check start from.
+  change as one file, the merged file, which a site with the editor and the
+  build of a release read (see merged).
 
   The repository names a commit of this code and runs the jobs with
   clojure -X, so each job is a function of one map. A file can come from
@@ -36,10 +37,69 @@
       (throw (ex-info (str file " isn't a change file") {:file file}))))
 
 (defn merged
-  "The changes of every change file in `dir`, in the order of the file
-  names, as one vector."
-  [dir]
-  (into [] (mapcat file-changes) (change-files dir)))
+  "The change files in `dir` as one map, for the `release` that their
+  changes build on.
+
+  The map has the :release, the :files in the order of their names and the
+  :changes of them all as one vector. Each file is a map of its :name and
+  the number of its :changes."
+  [dir release]
+  (let [files   (change-files dir)
+        changes (mapv file-changes files)]
+    {:release release
+     :files   (mapv (fn [^File file changes]
+                      {:name (.getName file) :changes (count changes)})
+                    files changes)
+     :changes (into [] cat changes)}))
+
+(defn merged-text
+  "The `merged` map as the EDN text of a merged file, with each file and
+  each change on lines of its own. The text is a change file too."
+  [{:keys [release files changes] :as merged}]
+  (str "{:release " (pr-str release) "\n"
+       " :files   [" (str/join "\n           " (map pr-str files)) "]\n"
+       " :changes\n "
+       (str/replace (change/file-text changes) "\n" "\n ")
+       "}"))
+
+(defn read-merged
+  "The merged `file` as the map that merged makes. Throws when it isn't a
+  merged file, with a message that names the file: a text that isn't a
+  change file, one without its :release or its :files, or one whose files
+  have another number of changes than it holds."
+  [file]
+  (let [{:keys [release files changes] :as merged}
+        (change/read-file (slurp file))]
+    (if (and (string? release)
+             (vector? files)
+             (every? #(and (string? (:name %)) (nat-int? (:changes %))) files)
+             (= (count changes) (reduce + (map :changes files))))
+      (select-keys merged [:release :files :changes])
+      (throw (ex-info (str file " isn't a merged file: it has to name its"
+                           " :release and its :files, with the number of"
+                           " :changes of each")
+                      {:file file})))))
+
+(defn places
+  "A name for each change of the `merged` map, in the order of its changes:
+  the name of its file and its place in that file, e.g.
+  2026-12-07T1015-changes.0. A change keeps its name when another file is
+  merged."
+  [{:keys [files] :as merged}]
+  (for [{file :name n :changes} files
+        i (range n)]
+    (str (str/replace file #"\.edn$" "") "." i)))
+
+(defn newest-release
+  "The name of the newest release that `kept` has a folder for, or nil when
+  it has none. `kept` is the directory of the change files of earlier
+  releases, so this is the release that new changes build on."
+  [kept]
+  (->> (.listFiles (io/file kept))
+       (filter #(.isDirectory ^File %))
+       (map #(.getName ^File %))
+       sort
+       last))
 
 (defn accept-files!
   "Give each change file in `dir` that still has temporary IDs its
@@ -212,11 +272,20 @@
 (defn accept
   "Accept the change files that are merged, as the job of a merge does:
   give those in changes/ their permanent IDs, with the files of earlier
-  releases in released/ (see accept-files!), and write every change as
-  merged.edn, which an editor and a check start from."
+  releases in released/ (see accept-files!), and write them as merged.edn
+  (see merged).
+
+  The release that merged.edn names is the newest one with a folder in
+  released/, so the job fails when there is none."
   [_]
   (job
-    #(do
+    #(let [release (or (newest-release "released")
+                       (throw (ex-info (str "released/ has no folder of a"
+                                            " release, so merged.edn can't"
+                                            " say which release its changes"
+                                            " build on")
+                                       {})))]
        (doseq [file (accept-files! "changes" "released")]
          (println "Accepted" (str file)))
-       (spit "merged.edn" (str (change/file-text (merged "changes")) "\n")))))
+       (spit "merged.edn"
+             (str (merged-text (merged "changes" release)) "\n")))))

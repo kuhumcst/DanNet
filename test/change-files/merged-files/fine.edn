@@ -1,0 +1,12 @@
+{:release "2000-01-01"
+ :files   [{:name "2000-02-01T1000-lexfile.edn", :changes 1}
+           {:name "2000-02-02T1000-a-sense.edn", :changes 1}]
+ :changes
+ [;; the lexicographer file of the dog synset
+  {:retract #{[:dn/synset-3047 :wn/lexfile "noun.animal"]}
+   :add     #{[:dn/synset-3047 :wn/lexfile "noun.Tops"]}}
+  ;; a new sense of the word hund
+  {:add #{[:dn/sense-e1 :rdf/type :ontolex/LexicalSense]
+          [:dn/sense-e1 :rdfs/label #rdf/langstring ["hund_§8" "da"]]
+          [:dn/synset-3047 :ontolex/lexicalizedSense :dn/sense-e1]
+          [:dn/word-11021628 :ontolex/sense :dn/sense-e1]}}]}

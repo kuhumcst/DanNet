@@ -384,11 +384,18 @@ Built so far, on 9 December 2026:
   of the database, since the build takes the option.
 - **The editor follows the setting,** where it followed the development
   build before (see below).
+- **The merged file names its release and its files** (see "The merged
+  file" in [change files](/doc/change-files.md)). The merge job takes the
+  release from the newest folder in `released/`, which has a folder for 2
+  October 2026 now. A site that is starting and the build of a release stop
+  at a file for another release, and at a plain change file. A blank node
+  that a merged change makes is named after its file and the place of its
+  change there, e.g. `_2026-12-09T1500-a-form.0.b1`, so it has the same
+  label each time.
 
-Not built yet: the merged file that names its files and its release, taking
-in a changed file without a restart, the check against the site's own list,
-the two size limits, the refusal of the exports, and what the editor says
-and does about merged changes.
+Not built yet: taking in a changed file without a restart, the check against
+the site's own list, the two size limits, the refusal of the exports, and
+what the editor says and does about merged changes.
 
 - **Theophrastus gets `buffered`** (see "A buffered db in Theophrastus").
   It replaces the three things that DanNet makes by hand today: the copy in
@@ -434,7 +441,8 @@ and does about merged changes.
   and its own label there. And the editor can tell that a file is merged.
 - **The merged file names its release.** A site reads its own release from
   its data and ignores a merged file that names another: it keeps the layer
-  it has, and the editor's line says so. Without this, the day of a release
+  it has, and the editor's line says so. A site that is starting has no
+  layer to keep, so it stops. Without this, the day of a release
   takes the layer away from a site that still has the old release (see wrong
   turn 10).
 - **An editing site builds what it keeps from its data in memory,** from the
@@ -734,8 +742,8 @@ site builds these structures in memory and leaves the folder alone.
 | --- | --- |
 | May Theophrastus get `buffered`? | Yes. It is built and tested there, uncommitted. Without it, step 2 needs wrong turn 6. |
 | Is the layer on by default on your computer? | No. Decided on 9 December 2026: the link to a changes repository is a setting, `DANNET_CHANGES`, and DanNet runs without one. The same setting turns the editor on. |
-| Does the merged file become a map that names its files? | Yes. The reader takes a map already, and two parts of step 2 need the names. |
-| Where does the merged file get the name of its release? | From the newest folder in `released/`, which then needs a folder for 2 October 2026. Moving the files at a release changes the name too, so it can't be forgotten. |
+| Does the merged file become a map that names its files? | Yes, built on 9 December 2026. A plain change file is no longer a merged file. |
+| Where does the merged file get the name of its release? | From the newest folder in `released/`, built on 9 December 2026, with a folder for 2 October 2026. Moving the files at a release changes the name too, so it can't be forgotten. |
 | What sets off a new layer? | The site reads the merged file once a minute. No webhook (wrong turn 17). |
 | Do two views fit in the memory of the public site? | Not known. Step 3 starts by measuring it. |
 | What about release code that isn't a change file? | Leave it out of the layer, say so in the editor's line about what it works from, and prefer change files for anything an editor should see. |

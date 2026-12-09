@@ -163,6 +163,59 @@ dn:word-1 a ontolex:Word ;
                    (db.change/layer db [hund->hunde hund->hunde]))))
     (is (= #{hund} (forms db)))))
 
+(deftest layers-with-places
+  (let [db      (util/ttl->dataset "
+@prefix dn: <https://wordnet.dk/dannet/data/> .
+@prefix ontolex: <http://www.w3.org/ns/lemon/ontolex#> .
+dn:word-1 a ontolex:Word ;
+  ontolex:canonicalForm [ ontolex:writtenRep \"hund\"@da ] .")
+        da      #(term/->LangString % "da")
+        ;; every file calls the node that it makes _b1
+        form    (fn [rep]
+                  {:add #{[:dn/word-1 :ontolex/otherForm '_b1]
+                          ['_b1 :ontolex/writtenRep (da rep)]}})
+        respell (fn [from to]
+                  {:where   '[[:dn/word-1 :ontolex/otherForm ?f]]
+                   :retract #{['?f :ontolex/writtenRep (da from)]}
+                   :add     #{['?f :ontolex/writtenRep (da to)]}})
+        remove  (fn [rep]
+                  {:where   '[[:dn/word-1 :ontolex/otherForm ?f]]
+                   :retract #{[:dn/word-1 :ontolex/otherForm '?f]
+                              ['?f :ontolex/writtenRep (da rep)]}})
+        forms   (fn [changes places]
+                  (let [g (theo/named-graph
+                            (:db (db.change/layer db changes places))
+                            prefix/dn-graph)]
+                    (into {}
+                          (for [[_ _ node] (theo/triples
+                                             g '[:dn/word-1 :ontolex/otherForm _])]
+                            [node (str (last (first (theo/triples
+                                                      g [node :ontolex/writtenRep '_]))))]))))
+        a       [(form "hunds") hund->hunde]
+        c       [(form "hundes") (respell "hunds" "hundens")]]
+    (testing "a node is named after the file and the place of its change"
+      (is (= {'_a.0.b1 "hundens" '_c.0.b1 "hundes"}
+             (forms (concat a c) ["a.0" "a.1" "c.0" "c.1"]))
+          "also when a later file changes a node that an earlier one made")
+      (is (= {'_a.0.b1 "hundens" '_b.0.b1 "hundenes" '_c.0.b1 "hundes"}
+             (forms (concat a [(form "hundenes")] c)
+                    ["a.0" "a.1" "b.0" "c.0" "c.1"]))
+          "a file that lands between two others renames none of their nodes")
+      (is (= {'_a.0.b1 "hundens"}
+             (forms (concat a c [(remove "hundes")])
+                    ["a.0" "a.1" "c.0" "c.1" "d.0"]))
+          "and a file that removes a node leaves the labels of the others"))
+    (testing "without places, a node gets a label that no other has"
+      (let [labels #(set (keys (forms (concat a c) nil)))]
+        (is (= 2 (count (labels))))
+        (is (empty? (filter (labels) (labels))))))
+    (is (thrown? AssertionError
+                 (db.change/layer db (concat a c) ["a.0" "a.1" "c.0"]))
+        "a place for each change, or the layer isn't made")
+    (is (empty? (theo/triples (theo/named-graph db prefix/dn-graph)
+                              '[:dn/word-1 :ontolex/otherForm _]))
+        "the db underneath has none of it")))
+
 (deftest pending-work
   (let [hunden        #rdf/langstring ["hunden" "da"]
         hunde->hunden {:where   [[:dn/word-1 :ontolex/canonicalForm '?f]]

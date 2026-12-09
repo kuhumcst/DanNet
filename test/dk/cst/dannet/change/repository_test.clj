@@ -30,17 +30,79 @@
              (repository/change-files dir))
           "only the change files, sorted by name"))))
 
-(deftest merged-changes
+(deftest merged-files
   (with-dir {"b.edn" "[{:add #{[:dn/word-1 :rdfs/comment \"b\"]}}]"
-             "a.edn" "[;; first\n {:add #{[:dn/word-1 :rdfs/comment \"a\"]}}]"}
+             "a.edn" (str "[;; first\n {:add #{[:dn/word-1 :rdfs/comment \"a\"]}}"
+                          " {:add #{[:dn/word-1 :rdfs/comment \"a2\"]}}]")
+             "none.edn" "[]"}
     (fn [dir]
-      (let [changes (repository/merged dir)]
-        (is (= [{:add #{[:dn/word-1 :rdfs/comment "a"]}}
-                {:add #{[:dn/word-1 :rdfs/comment "b"]}}]
-               changes)
-            "in the order of the file names")
-        (is (= changes (change/try-read (change/file-text changes)))
-            "and their text as one file reads back as the same changes")))))
+      (let [merged (repository/merged dir "2000-01-01")
+            file   (io/file dir "merged")]
+        (is (= {:release "2000-01-01"
+                :files   [{:name "a.edn" :changes 2}
+                          {:name "b.edn" :changes 1}
+                          {:name "none.edn" :changes 0}]
+                :changes [{:add #{[:dn/word-1 :rdfs/comment "a"]}}
+                          {:add #{[:dn/word-1 :rdfs/comment "a2"]}}
+                          {:add #{[:dn/word-1 :rdfs/comment "b"]}}]}
+               merged)
+            "the files and their changes, in the order of the file names")
+        (spit file (repository/merged-text merged))
+        (is (= merged (repository/read-merged file))
+            "its text reads back as the same map")
+        (is (= (:changes merged) (repository/file-changes file))
+            "and is a change file of all the changes")
+        (is (= ["a.0" "a.1" "b.0"] (repository/places merged))
+            "each change is named after its file and its place there")))))
+
+(deftest merged-files-with-nothing
+  (with-dir {}
+    (fn [dir]
+      (let [merged (repository/merged dir "2000-01-01")
+            file   (io/file dir "merged")]
+        (is (= {:release "2000-01-01" :files [] :changes []} merged))
+        (spit file (repository/merged-text merged))
+        (is (= merged (repository/read-merged file)))
+        (is (empty? (repository/places merged)))))))
+
+(deftest places-of-changes
+  (let [places (fn [& files]
+                 (repository/places
+                   {:files (mapv (fn [[name n]] {:name name :changes n})
+                                 (partition 2 files))}))]
+    (is (= ["a.0" "c.0" "c.1"] (places "a.edn" 1 "c.edn" 2)))
+    (is (= ["a.0" "b.0" "c.0" "c.1"] (places "a.edn" 1 "b.edn" 1 "c.edn" 2))
+        "a file that lands between two others renames none of their changes")
+    (is (= ["a.0" "a.1" "c.0" "c.1"] (places "a.edn" 2 "c.edn" 2))
+        "a longer file renames none of the later files' changes")))
+
+(deftest releases
+  (with-dir {"released/2026-10-02/.gitkeep"    ""
+             "released/2026-12-24/1.edn"       "[]"
+             "released/2025-06-01/0.edn"       "[]"
+             "released/notes.txt"              ""}
+    (fn [dir]
+      (is (= "2026-12-24" (repository/newest-release (io/file dir "released")))
+          "the newest release that has a folder")))
+  (with-dir {"released/.gitkeep" ""}
+    (fn [dir]
+      (is (nil? (repository/newest-release (io/file dir "released")))
+          "none without a folder")
+      (is (nil? (repository/newest-release (io/file dir "nowhere")))
+          "nor without the directory"))))
+
+(deftest not-merged-files
+  (doseq [[what text] bad/not-merged-files]
+    (with-dir {"merged.edn" text}
+      (fn [dir]
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo
+                              #"merged\.edn isn't a merged file"
+                              (repository/read-merged
+                                (io/file dir "merged.edn")))
+            what))))
+  (is (thrown? java.io.IOException
+               (repository/read-merged "nowhere/merged.edn"))
+      "a file that isn't there"))
 
 (deftest accepted-files
   (with-dir {"changes/1.edn"
@@ -65,7 +127,8 @@
             "and from each other, in the order of the names")
         (is (empty? (repository/accept-files! changes kept))
             "a second run changes nothing")
-        (is (empty? (change/temporary-ids (repository/merged changes))))))))
+        (is (empty? (change/temporary-ids
+                      (:changes (repository/merged changes "2000-01-01")))))))))
 
 (deftest names
   (with-dir {"2026-12-07T1015-changes.edn" "[]"}
@@ -155,7 +218,7 @@
                 what)
             (is (thrown-with-msg? clojure.lang.ExceptionInfo
                                   #"new\.edn isn't a change file"
-                                  (repository/merged dir))
+                                  (repository/merged dir "2000-01-01"))
                 "a build says which file it can't read"))))
       (is (zero? @asked) "the site isn't asked about them")
       (with-dir {}

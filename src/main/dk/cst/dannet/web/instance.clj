@@ -47,28 +47,37 @@
 
 (defn merged-changes
   "The changes that are merged since the release, read from `file`, the
-  merged file of a changes repository, or nil when the site shows none.
+  merged file of a changes repository, as a map (see repository/merged).
+  Nil when the site shows none.
 
   A site shows none without a `file`, and none while a release is being
   produced, since the build of a release writes them to the database. Throws
-  when `file` isn't there or isn't a change file."
+  when `file` isn't there or isn't a merged file."
   [file]
   (when (and file release/between-releases?)
-    (repository/file-changes file)))
+    (repository/read-merged file)))
 
 (defn with-merged
-  "The db map `dannet` with the `changes` that are merged since its release
-  made on top in memory (see db.change/layer), with the schemas of
-  `schema-uris` for inference.
+  "The db map `dannet` with the changes of the `merged` map made on top in
+  memory, with the schemas of `schema-uris` for inference (see
+  db.change/layer and repository/places). Throws when the changes build on
+  another release than the one in the database.
 
   Its :dn graph, its :base union and its :inference db have the changes, and
-  its :merged is the changes themselves. Its :dataset stays the database,
-  which holds the release."
-  [{:keys [dataset] :as dannet} schema-uris changes]
-  (assoc (bootstrap/dataset->db (:db (db.change/layer dataset changes))
-                                schema-uris)
+  its :merged is the map itself. Its :dataset stays the database, which
+  holds the release."
+  [{:keys [dataset] :as dannet} schema-uris {:keys [changes] :as merged}]
+  (let [held (bootstrap/release dataset)]
+    (when (not= held (:release merged))
+      (throw (ex-info (str "The merged changes are for the release "
+                           (:release merged) ", and the database holds "
+                           (or held "no release that it names"))
+                      {:merged (:release merged) :database held}))))
+  (assoc (bootstrap/dataset->db
+           (:db (db.change/layer dataset changes (repository/places merged)))
+           schema-uris)
     :dataset dataset
-    :merged changes))
+    :merged merged))
 
 ;; build-db! is a named fn (not inlined in the delay) so reset-db! can swap in a
 ;; fresh delay to force a rebuild; a realised delay otherwise caches forever.
@@ -99,7 +108,7 @@
                   (tel/log! {:level :info
                              :id    :dannet.graph/merged-changes
                              :data  {:file  (:changes opts)
-                                     :count (some-> merged count)}}
+                                     :count (some-> merged :changes count)}}
                             (if merged
                               "Showing the merged changes on top of the release"
                               "Showing the release without merged changes"))

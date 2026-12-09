@@ -192,12 +192,20 @@
 
 (defn release-changes
   "The merged changes that the build of a release makes, read from `file`,
-  the merged file of a changes repository (see dk.cst.dannet.change).
-  Returns nil between releases and when there is no `file`. Throws when
-  `file` isn't there or isn't a change file."
+  the merged file of a changes repository (see repository/merged). Returns
+  nil between releases and when there is no `file`.
+
+  Throws when `file` isn't there or isn't a merged file, and when its
+  changes build on another release than the one that the build starts
+  from."
   [file]
   (when (and file (not release/between-releases?))
-    (repository/file-changes file)))
+    (let [{:keys [changes] :as merged} (repository/read-merged file)]
+      (when (not= release/from (:release merged))
+        (throw (ex-info (str file " is for the release " (:release merged)
+                             ", and the build starts from " release/from)
+                        {:file file :release (:release merged)})))
+      changes)))
 
 (h/defn apply-changes!
   "Make the `changes` in the dn: graph of `dataset`, in order and in one
@@ -330,6 +338,15 @@
   (rules/reasoner (rules/parse (io/resource "etc/dannet.rules"))
                   {:mode                        :hybrid
                    :transitive-closure-caching? true}))
+
+(defn release
+  "The release that the `dataset` db holds, i.e. the version that its dn:
+  graph states for the dataset, or nil when it states none."
+  [dataset]
+  (->> (theo/triples (theo/named-graph dataset prefix/dn-graph)
+                     [md/<dn> :owl/versionInfo '_])
+       first
+       last))
 
 (defn dataset->db
   "The DanNet db map of the `dataset` db: the :dataset itself, its :dn graph,
