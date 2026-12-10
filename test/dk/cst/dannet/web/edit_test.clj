@@ -119,3 +119,17 @@ dn:word-1 rdfs:label \"hund\" ."))
       (is (made? {:base [] :changes [(relabel "hund" "hundene")]})
           "also an empty one, which leaves the release")
       (is (not (made? {:base [] :changes [(relabel "hunde" "hundene")]}))))))
+
+(deftest changes-page
+  (let [content (fn [problem]
+                  (with-redefs [instance/db             site
+                                instance/merged-problem (atom problem)]
+                    (:content ((:enter edit/changes-ic) {:request {}}))))]
+    (is (= {:release        "2000-01-01"
+            :merged-files   [{:name "2000-02-01T1000-plural.edn" :changes 1}]
+            :merged-problem nil}
+           (dissoc (content nil) :languages))
+        "the page says which release and which merged files the site shows")
+    (is (= "It is for another release"
+           (:merged-problem (content "It is for another release")))
+        "and why the site couldn't load its merged file, when it couldn't")))

@@ -107,9 +107,37 @@ article.changes section h2 {
     margin: 0 0 var(--spacing-xs) 0;
 }
 
+/* What the changes build on and how many are pending are three facts in a
+   grid above the controls, each a label over its value (see
+   ui.edit.changes). The grid has the columns of the grid of the controls. */
+.changes-facts {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--spacing-s);
+    margin: var(--spacing-l) auto;
+    text-align: center;
+}
+
+.changes-facts,
+.changes-controls__grid:has(> button) {
+    width: min(100%, 36rem);
+}
+
+.changes-facts dt {
+    font-size: var(--font-size-s);
+    color: var(--color-muted);
+}
+
+.changes-facts dd {
+    margin: 0;
+}
+
+.changes-facts__saved {
+    white-space: nowrap;
+}
+
 /* The controls that act on all the changes are in a grid above the list,
-   with what the last of them did below it (see ui.edit.changes). A rule like
-   that of the page footer separates them from the list. */
+   with what the last of them did below it (see ui.edit.changes). */
 .changes-controls {
     display: flex;
     flex-direction: column;
@@ -117,14 +145,16 @@ article.changes section h2 {
     gap: var(--spacing-s);
 }
 
-.changes-controls:not(:last-child) {
-    margin-bottom: var(--spacing-xxl);
-    padding-bottom: var(--spacing-l);
-    border-bottom: var(--normal-border);
+/* A rule like that of the page footer separates the list from the facts,
+   the controls and the notes above it. */
+article.changes > section:first-of-type {
+    margin-top: var(--spacing-l);
+    padding-top: var(--spacing-xxl);
+    border-top: var(--normal-border);
 }
 
-/* The columns are as wide as the longest label. With no changes, the field
-   that loads a file is alone. */
+/* The three columns are equally wide. With no changes, the field that loads
+   a file is alone. */
 .changes-controls__grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -150,7 +180,7 @@ article.changes section h2 {
     outline: auto;
 }
 
-.changes-storage button,
+.changes-notes button,
 .entry-button {
     padding: var(--spacing-xs) var(--spacing-m);
 }
@@ -161,20 +191,40 @@ main.awaiting-changes {
     visibility: hidden;
 }
 
-/* What went wrong with the copy of the changes in the browser's storage is
-   said below their number, with a link and a button on a line of their own
-   (see ui.edit.changes). */
-.changes-storage {
+/* A note says what went wrong with the copy of the changes in the browser's
+   storage or with the merged changes of the site, or lists the merged files
+   (see ui.edit.changes). The notes about what went wrong come below the
+   controls. */
+.changes-notes {
+    margin-top: var(--spacing-s);
     text-align: center;
     color: var(--color-muted);
 }
 
-.changes-storage p {
+/* The merged files are listed at the end of the page. */
+footer.changes-notes {
+    margin-top: calc(2 * var(--spacing-xl));
+}
+
+.changes-notes p,
+.changes-notes > details {
     margin: 0 0 var(--spacing-s) 0;
 }
 
-.changes-storage :is(a, button) {
+.changes-notes ul {
+    margin: var(--spacing-s) 0;
+    padding: 0;
+    list-style: none;
+}
+
+.changes-notes :is(a, button) {
     margin: 0 var(--spacing-xs);
+}
+
+/* A button that follows its text has a line of its own. */
+.changes-notes p + button {
+    display: block;
+    margin: 0 auto var(--spacing-s) auto;
 }
 
 /* An entry has a button below its IRI, on its own page and in the list of

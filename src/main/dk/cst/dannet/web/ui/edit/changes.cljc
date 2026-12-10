@@ -11,7 +11,11 @@
   A check asks the server what the shapes say about the changes, and each
   result is shown with the resource or the row that it is about. The changes
   can be saved as a change file, and a change file can be loaded, which adds
-  its changes to the list."
+  its changes to the list.
+
+  Above the controls, the page says what the changes build on and how many
+  are pending (see facts). The merged files of the site are listed at the
+  end of the page (see merged-file-list)."
   (:require [clojure.string :as str]
             [rum.core :as rum]
             [dk.cst.dannet.change :as change]
@@ -548,7 +552,7 @@
                                (session/add-file! work)
                                ;; the changes are then the ones of the file
                                (when (zero? before)
-                                 (session/mark-saved!))
+                                 (session/mark-saved! (.-name file)))
                                (answer! {:loaded (- (n) before)}))
                         error (answer! (select-keys content [:error :change]))
                         refused (answer! {:refused refused})
@@ -650,10 +654,10 @@
                                         (change/submission changes nodes))))
               :download ""
               :on-click #?(:clj  nil
-                           :cljs #(do
-                                    (set! (.-download (.-currentTarget %))
-                                          (file-name (.toISOString (js/Date.))))
-                                    (session/mark-saved!)))}
+                           :cljs #(let [name (file-name
+                                               (.toISOString (js/Date.)))]
+                                    (set! (.-download (.-currentTarget %)) name)
+                                    (session/mark-saved! name)))}
           (i18n/da-en languages
             "Gem som fil"
             "Save as a file")]])
@@ -711,7 +715,7 @@
   button goes away with its text, so the focus moves to the status of the
   list first."
   [{:keys [languages not-stored? unusable] :as opts}]
-  [:div.changes-storage
+  [:div.changes-notes
    [:div {:role "status"}
     (when not-stored?
       (error/message :warning
@@ -742,32 +746,129 @@
                                        (session/delete-unusable!))}
        (i18n/da-en languages "Slet dem" "Delete them")]])])
 
+(defn count-text
+  "The number `n` of changes in words, for a reader with `languages`."
+  [languages n]
+  (case n
+    0 (i18n/da-en languages "Ingen ændringer" "No changes")
+    1 (i18n/da-en languages "1 ændring" "1 change")
+    (i18n/da-en languages (str n " ændringer") (str n " changes"))))
+
+(rum/defc facts
+  "What the pending changes in `opts` build on and how many they are, as
+  three facts in a grid above the controls: the release of the site, the
+  number of changes that are merged since, and the number that are pending.
+
+  The pending number is a status, so that an undo is read out, and it can
+  take the focus when the last change is undone. It says whether the changes
+  are saved as a file (see session/saved?)."
+  [{:keys [languages changes release merged-files] :as opts}]
+  [:dl.changes-facts
+   [:div
+    [:dt (i18n/da-en languages "Udgivelse" "Release")]
+    [:dd (or release "–")]]
+   [:div
+    [:dt (i18n/da-en languages "Flettet siden" "Merged since")]
+    [:dd (count-text languages (reduce + (map :changes merged-files)))]]
+   [:div
+    [:dt (i18n/da-en languages "Ventende" "Pending")]
+    [:dd
+     [:span {:role "status" :tab-index -1}
+      (count-text languages (count changes))
+      (when (seq changes)
+        ;; a line break comes before these words, and not inside them
+        [:<> ", "
+         [:span.changes-facts__saved
+          (if (session/saved? opts)
+            (i18n/da-en languages "gemt som fil" "saved as a file")
+            (i18n/da-en languages
+              "ikke gemt som fil"
+              "not saved as a file"))]])]]]])
+
+(defn discard-button
+  "A button that removes all pending changes from the list, for a reader
+  with `languages`. The text with the id `described-by` says why."
+  [languages described-by]
+  [:button {:type             "button"
+            :aria-describedby described-by
+            ;; the button goes away, so the status of the list gets the
+            ;; focus first
+            :on-click         #(do (focus-status!)
+                                   (session/discard-work!))}
+   (i18n/da-en languages "Ryd listen" "Clear the list")])
+
+(rum/defc merged-notes
+  "What a reader of the page with `opts` has to know about the merged
+  changes of the site, each as a warning.
+
+  One says that the file which the pending changes were saved as is merged
+  (see session/merged-file), with a button on its line that removes the
+  changes from the list. The other says that the site couldn't load its
+  merged file, and opens to show why."
+  [{:keys [languages merged-files merged-problem] :as opts}]
+  (let [file (session/merged-file opts merged-files)]
+    (when (or file merged-problem)
+      [:div.changes-notes
+       (when file
+         (error/message
+           :warning
+           [:<>
+            [:span#merged-file
+             (i18n/da-en languages
+               (str "Filen " file " er flettet, så dens ændringer er i data "
+                    "nu.")
+               (str "The file " file " is merged, so its changes are in the "
+                    "data now."))]
+            (discard-button languages "merged-file")]))
+       (when merged-problem
+         (error/message
+           :warning
+           (i18n/da-en languages
+             (str "Filen med flettede ændringer kunne ikke indlæses, så "
+                  "siden viser dem fra før.")
+             (str "The file of merged changes couldn't be loaded, so the site "
+                  "shows the ones from before."))
+           ;; the server says why in English
+           [:span {:lang "en"} merged-problem]))])))
+
+(rum/defc merged-file-list
+  "The merged files of the site in `opts`, each with the number of its
+  changes, as a list that opens at the end of the page. Nothing when the
+  site has none.
+
+  The list has a button that removes the pending changes, for a file that
+  was renamed before it was merged (see merged-notes)."
+  [{:keys [languages changes merged-files] :as opts}]
+  (when (seq merged-files)
+    [:footer.changes-notes
+     [:details
+      [:summary (i18n/da-en languages "Flettede filer" "Merged files")]
+      [:ul
+       (for [{:keys [name changes]} merged-files]
+         [:li {:key name} name " (" changes ")"])]
+      (when (and (seq changes)
+                 (not (session/merged-file opts merged-files)))
+        [:<>
+         [:p#renamed-file
+          (i18n/da-en languages
+            (str "Er din fil blandt dem under et andet navn, er dens "
+                 "ændringer en del af data nu.")
+            (str "If your file is among them under another name, its "
+                 "changes are part of the data now."))]
+         (discard-button languages "renamed-file")])]]))
+
 (rum/defc changes-list < look-up-references
-  "The pending changes in `opts`, by the resource that each is made to, or
-  a note that there are none. Their number is a status, so that an undo is
-  read out, and it can take the focus when the last change is undone. It
-  says whether the changes are saved as a file (see session/saved?)."
-  [{:keys [languages changes nodes check] :as opts}]
+  "The pending changes in `opts`, by the resource that each is made to,
+  below the facts about them and the controls that act on them all (see
+  facts and controls)."
+  [{:keys [changes nodes check] :as opts}]
   (let [sections (sections changes nodes)
-        others   (other-problems (:results check) sections)
-        n        (count changes)
-        one?     (= 1 (count sections))
-        saved?   (session/saved? opts)]
+        others   (other-problems (:results check) sections)]
     [:<>
-     [:p.subheading {:role "status" :tab-index -1}
-      (if (empty? sections)
-        (i18n/da-en languages
-          "Der er ingen ændringer endnu."
-          "There are no changes yet.")
-        (i18n/da-en languages
-          (str n (if (= n 1) " ændring i " " ændringer i ")
-               (count sections) (if one? " ressource" " ressourcer")
-               (if saved? ", gemt som fil" ", ikke gemt som fil"))
-          (str n (if (= n 1) " change to " " changes to ")
-               (count sections) (if one? " resource" " resources")
-               (if saved? ", saved as a file" ", not saved as a file"))))]
-     (storage-notes opts)
+     (facts opts)
      (controls opts (boolean (seq sections)))
+     (storage-notes opts)
+     (merged-notes opts)
      (when (seq sections)
        [:<>
         ;; a section that fails to render doesn't take the page with it
@@ -781,7 +882,8 @@
           (for [resource (keys others)]
             (rum/with-key (error/try-render (section opts resource nil))
                           (str resource)))
-          (problem-summary opts (mapcat val others)))])]))
+          (problem-summary opts (mapcat val others)))])
+     (merged-file-list opts)]))
 
 (rum/defc page
   "The page of the pending changes of an editor, with `opts`. The changes

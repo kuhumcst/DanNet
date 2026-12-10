@@ -32,9 +32,9 @@
       "work without changes isn't stored")
   (is (= work (session/work (assoc work :edit-mode true :check {})))
       "only the changes, the places and the labels are the work")
-  (let [saved (assoc work :saved (:changes work))]
+  (let [saved (assoc work :saved (:changes work) :saved-as "x-changes.edn")]
     (is (= saved (session/text->work (session/work->text saved)))
-        "with the changes that were last saved as a file")))
+        "with the changes that were last saved as a file, and its name")))
 
 (deftest saved-changes
   (let [saved  (assoc work :saved (:changes work))
@@ -47,6 +47,26 @@
         "an edit after the file was saved")
     (is (session/saved? (update edited :changes pop))
         "and that edit undone again")))
+
+(deftest merged-file
+  (let [file   "2026-12-07T1015-changes.edn"
+        saved  (assoc work :saved (:changes work) :saved-as file)
+        files  [{:name "2026-12-01T0900-other.edn" :changes 3}
+                {:name file :changes 2}]
+        edit   {:add #{[:dn/word-1 :rdfs/comment "x"]}}
+        merged #(session/merged-file % files)]
+    (is (= file (merged saved))
+        "the file that the pending changes were saved as is merged")
+    (is (nil? (session/merged-file saved (pop files)))
+        "the file isn't among the merged ones")
+    (is (nil? (merged work))
+        "changes that were never saved as a file")
+    (is (= file (merged (update saved :changes conj edit)))
+        "an edit after the file was saved leaves its changes pending")
+    (is (nil? (merged (assoc saved :changes [edit])))
+        "none of the changes of the file is pending any more")
+    (is (nil? (merged (assoc saved :changes [])))
+        "nothing is pending")))
 
 (deftest unusable-texts
   (is (nil? (session/text->work "{:changes [{:add #{[:dn/x"))
@@ -65,7 +85,8 @@
                   {:changes [5]}
                   {:changes [{:add 5}]}
                   {:changes (:changes work) :nodes 5}
-                  {:changes (:changes work) :labels 5}]]
+                  {:changes (:changes work) :labels 5}
+                  {:changes (:changes work) :saved-as 5}]]
     (is (nil? (session/text->work
                 (pr-str (assoc stored :version session/version))))
         (pr-str stored))))
@@ -103,9 +124,13 @@
                  :nodes     {'_a {:new? true}}
                  :labels    {}
                  :check     {:results []}}]
-    (is (= (assoc work :languages ["da"] :saved nil)
-           (session/with-work (assoc session :saved (:changes session)) work))
+    (is (= (assoc work :languages ["da"] :saved nil :saved-as nil)
+           (session/with-work (assoc session
+                                :saved (:changes session)
+                                :saved-as "x-changes.edn")
+                              work))
         "the stored work replaces the work of the session and its check")
-    (is (= {:languages ["da"] :changes [] :nodes {} :labels {} :saved nil}
+    (is (= {:languages ["da"] :changes [] :nodes {} :labels {}
+            :saved     nil    :saved-as nil}
            (session/with-work session nil))
         "and nothing stored leaves no work")))

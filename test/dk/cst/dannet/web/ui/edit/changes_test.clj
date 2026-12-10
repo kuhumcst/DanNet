@@ -339,6 +339,67 @@ dn:word-1 ontolex:canonicalForm [ ontolex:writtenRep \"hund\"@da ] .")
               "<span lang=\"en\">should have a hypernym</span>")
             "an English reader gets the English message")))))
 
+(deftest facts-and-merged-files
+  (let [opts   {:languages ["da" "en"] :release "2026-10-02"}
+        html   (fn [component m]
+                 (rum/render-static-markup (component (merge opts m))))
+        facts  (fn [m]
+                 (map second (re-seq #"<dd>(.*?)</dd>"
+                                     (str/replace (html changes/facts m)
+                                                  #"</?span[^>]*>" ""))))
+        files  [{:name "2026-11-10T1554-links.edn" :changes 10}
+                {:name "2026-11-27T1406-spaces.edn" :changes 2}]
+        change {:add #{[:dn/word-1 :rdfs/comment "x"]}}
+        saved  {:merged-files files
+                :changes      [change]
+                :saved        [change]
+                :saved-as     "2026-11-27T1406-spaces.edn"}
+        button #(count (re-seq #"Ryd listen" %))]
+    (testing "the three facts above the controls"
+      (is (= ["2026-10-02" "Ingen ændringer" "Ingen ændringer"]
+             (facts {}))
+          "the release, what is merged since and what is pending")
+      (is (= ["2026-10-02" "12 ændringer" "1 ændring, gemt som fil"]
+             (facts saved)))
+      (is (= ["2026-10-02" "12 ændringer" "2 ændringer, ikke gemt som fil"]
+             (facts (update saved :changes conj
+                            {:add #{[:dn/word-1 :rdfs/comment "y"]}})))
+          "an edit after the file was saved")
+      (is (= ["2026-10-02" "1 change" "No changes"]
+             (facts {:languages    ["en" "da"]
+                     :merged-files [{:name "a.edn" :changes 1}]})))
+      (is (str/includes? (html changes/facts saved) "role=\"status\"")
+          "the pending number is a status"))
+    (testing "the file that the changes were saved as is merged"
+      (let [note (html changes/merged-notes saved)]
+        (is (str/includes? note "Filen 2026-11-27T1406-spaces.edn er flettet"))
+        (is (= 1 (button note))
+            "a button on the line of the warning removes the changes"))
+      (is (zero? (button (html changes/merged-file-list saved)))
+          "and the list of the files has no second button"))
+    (testing "a file that may be merged under another name"
+      (let [renamed (assoc saved :saved-as "2026-11-20T0900-other.edn")
+            listed  (html changes/merged-file-list renamed)]
+        (is (not (str/includes? (html changes/merged-notes renamed) "flettet"))
+            "nothing warns about it")
+        (is (str/includes? listed "<li>2026-11-27T1406-spaces.edn (2)</li>")
+            "the files are listed at the end of the page")
+        (is (str/includes? listed "under et andet navn"))
+        (is (= 1 (button listed))
+            "with the button that removes the changes")
+        (is (zero? (button (html changes/merged-file-list
+                                 (assoc renamed :changes []))))
+            "but not when there are no changes to remove")
+        (is (= "" (html changes/merged-file-list {}))
+            "a site without merged files has no list")))
+    (let [problem (html changes/merged-notes
+                        {:merged-problem "It is for another release"})]
+      (is (str/includes? problem "kunne ikke indlæses")
+          "the site couldn't load its merged file")
+      (is (str/includes? problem
+                         "<span lang=\"en\">It is for another release</span>")
+          "which opens to show why, as the server said it"))))
+
 (deftest odd-changes
   (let [opts {:languages ["da" "en"] :nodes {}}
         html #(rum/render-static-markup (changes/page (assoc opts :changes %)))]

@@ -77,6 +77,10 @@ changes page says the same in words after the number (see `saved?` in
 edit.session). An edit that you undo again leaves them saved. The browser
 can't tell whether you kept the file.
 
+The session keeps the name of that file too. Once a file of that name is
+merged, its changes are part of the data, and the changes page offers to
+remove them from the list (see "Checking and saving").
+
 ## From a click to a redrawn row
 
 1. You click a field, type a text in its input and press Enter.
@@ -303,6 +307,21 @@ one file (see [The merged file](/doc/change-files.md#the-merged-file)). Two
 things read it. A site with the editor applies its changes in memory, and
 the build of a release applies them to the database. A database that is
 built between releases holds the last release, without the merged changes.
+
+The changes page says what the editor works from as three facts above its
+controls, in a grid with the same columns: the release, the number of
+changes merged since, and the number of pending changes (see `facts` in
+ui.edit.changes). The merged files are at the end of the page, in a list
+that opens (see `merged-file-list`). A warning below the controls says when
+the site couldn't load its merged file.
+
+Once your own file is merged and the site has loaded it, its changes are in
+the data and still in the list of pending changes. A new entry of the file
+then shows twice, and saving the list again would create it twice. So the
+changes page warns below its controls when a file with the name of your
+saved file is merged (see `merged-file` in edit.session), with a button that
+removes all changes from the list. A file that was renamed before it was
+merged has another name, so the list of merged files has the same button.
 
 A merged change can create a blank node, e.g. a new form of a word. The site
 labels such a node after its change file and the position of the change in

@@ -31,6 +31,9 @@
     :default-origin  the graph that changes go to
     :inverses        the inverse of each property that links new entries
     :draft?          whether the page is that of a new entry
+    :release         the release that the site holds
+    :merged-files    the change files that are merged on top of the release
+    :merged-problem  why the site couldn't load its merged file
 
   Components add a few keys of their own on the way down, e.g. :attr-key, the
   predicate whose values are being rendered, :blank-node, the place of a

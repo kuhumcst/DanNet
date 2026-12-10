@@ -465,9 +465,37 @@ Built so far, on 9 December 2026:
   with the option on: the page of the largest synset took 133 ms to make
   and 1 ms to confirm.
 
-Not built yet: the check against the site's own list, the two size limits,
-the refusal of the exports, and what the editor says and does about merged
-changes.
+Built on 10 December 2026:
+
+- **A check without a base starts from the site's merged changes.** The
+  editor sends its changes alone, and the check then makes the merged
+  changes of the site first (`check-ic` in web.edit). A base in the request
+  takes their place, also an empty one, so the check job still starts from
+  the release. Tried on the local site: a change to the corrected spelling
+  of "Vig" passed in 20 ms, and was refused with an empty base. A check on
+  top of 2000 merged changes took 0.2 seconds.
+- **The file and the base have a limit each:** 1 MB for the changes and
+  8 MB for the base, each measured as the text of a change file
+  (`too-large?` in web.edit). A body of 7.5 MB took 0.3 seconds to read and
+  measure.
+- **The exports and the statistics refuse a db map with merged changes**
+  (`assert-no-merged-changes` in release).
+- **The changes page says what the editor works from,** as three facts in
+  a grid above its controls: the release, the number of changes merged
+  since, and the number of pending changes. The merged files are a list
+  that opens at the end of the page. A warning says when the site couldn't
+  load its merged file.
+- **The changes page offers to remove changes that are merged.** The session
+  keeps the name of the file that the changes were saved as, or loaded from
+  into an empty list. When a file of that name is merged and one of its
+  changes is still pending, a warning has a button that removes all changes
+  from the list. The list of merged files has the same button, for a file
+  that was renamed. Tried on the local site with a trial copy of the merged
+  file: a saved edit of a definition was merged, the site took it in after
+  32 seconds, the changes page offered to remove it, and the page of the
+  synset then showed the new definition once, as data.
+
+Every bullet of the list below is built now.
 
 - **Theophrastus gets `buffered`** (see "A buffered db in Theophrastus").
   It replaces the three things that DanNet makes by hand today: the copy in

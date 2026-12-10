@@ -13,6 +13,7 @@
             [dk.cst.theophrastus.endpoint :as endpoint]
             [dk.cst.theophrastus.txn :as txn]
             [dk.cst.dannet.change :as change]
+            [dk.cst.dannet.db.bootstrap :as bootstrap]
             [dk.cst.dannet.db.change :as db.change]
             [dk.cst.dannet.db.query :as q]
             [dk.cst.dannet.db.query.operation :as op]
@@ -174,12 +175,19 @@
 
 (def changes-ic
   "The page that lists the pending changes of an editor. The changes are in
-  the browser, so the page has no data of its own."
+  the browser. The page data says what they build on: the :release that the
+  site holds, the :merged-files on top of it, each with its :name and its
+  number of :changes, and the :merged-problem when the site couldn't load
+  its merged file (see instance/merged-problem)."
   {:name  ::changes
    :enter (fn [{:keys [request] :as ctx}]
-            (let [languages (resp/request->languages request)]
+            (let [languages (resp/request->languages request)
+                  {:keys [dataset merged]} @instance/db]
               (assoc ctx
-                :content {:languages languages}
+                :content {:languages      languages
+                          :release        (bootstrap/release dataset)
+                          :merged-files   (:files merged)
+                          :merged-problem @instance/merged-problem}
                 :page-meta {:title (i18n/da-en languages "Ændringer" "Changes")
                             :page  :changes})))})
 
@@ -381,7 +389,8 @@
      :route-name ::references]
 
     [prefix/changes-path
-     :get [res/negotiation-ic
+     :get [no-store-ic
+           res/negotiation-ic
            changes-ic
            res/response-body-ic]
      :route-name ::changes]

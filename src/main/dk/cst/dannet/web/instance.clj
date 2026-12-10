@@ -566,11 +566,17 @@ nil when nothing does (see watch-merged!)."}
   merged-watch
   (atom nil))
 
+(defonce ^{:doc "Why the site couldn't load its merged file at the last check,
+or nil when it could (see take-in-merged!)."}
+  merged-problem
+  (atom nil))
+
 (defn unwatch-merged!
   "Stop checking the merged file of the site."
   []
   (some-> ^ScheduledExecutorService @merged-watch .shutdownNow)
-  (reset! merged-watch nil))
+  (reset! merged-watch nil)
+  (reset! merged-problem nil))
 
 (defn watch-merged!
   "Check the merged file of the site once a minute from now on, and show its
@@ -579,9 +585,9 @@ nil when nothing does (see watch-merged!)."}
   []
   (unwatch-merged!)
   (when-let [file (and release/between-releases? (:changes @dannet-opts))]
-    (let [warned  (volatile! nil)
-          check   #(try
-                     (vreset! warned (take-in-merged! file @warned))
+    (let [check   #(try
+                     (reset! merged-problem
+                             (take-in-merged! file @merged-problem))
                      ;; a task that throws is never run again
                      (catch Throwable e
                        (tel/error! {:id :dannet.graph/merged-watch-error} e)))

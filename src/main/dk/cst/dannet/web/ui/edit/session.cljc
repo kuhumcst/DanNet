@@ -4,7 +4,8 @@
   places and the labels that go with the changes.
 
   The changes, the places and the labels are the pending work of an editor,
-  with the changes as they were last saved as a file.
+  with the changes as they were last saved as a file and the name of that
+  file.
   The browser's storage holds a copy of it, so that the work is still there
   when the page is loaded again or opened in another tab (see keep-work!)."
   (:require [taoensso.telemere :as t]
@@ -39,9 +40,10 @@
 
 (defn work
   "The pending work in `session`: its changes, with the places and the labels
-  that go with them, and the changes that were last saved as a file."
+  that go with them, the changes that were last saved as a file and the
+  name of that file."
   [session]
-  (select-keys session [:changes :nodes :labels :saved]))
+  (select-keys session [:changes :nodes :labels :saved :saved-as]))
 
 (defn saved?
   "Are the pending changes in `session` the ones that were last saved as a
@@ -50,10 +52,23 @@
   (= changes saved))
 
 (defn mark-saved!
-  "Keep the pending changes of the session as the ones that are saved as a
-  file."
-  []
-  (swap! app/session #(assoc % :saved (:changes %))))
+  "Keep the pending changes of the session as the ones that are saved as
+  the file with the `name`."
+  [name]
+  (swap! app/session #(assoc % :saved (:changes %) :saved-as name)))
+
+(defn merged-file
+  "The name of the file that the pending changes in `session` were saved
+  as, when it is one of the `merged-files` of the site and a change that
+  was saved in it is still pending. Nil otherwise.
+
+  The changes of such a file are part of the data now. While they are also
+  pending, a new entry of the file shows twice, and saving the changes
+  would make it twice."
+  [{:keys [changes saved saved-as] :as session} merged-files]
+  (when (and (some (set saved) changes)
+             (some #(= saved-as (:name %)) merged-files))
+    saved-as))
 
 (defn add-file!
   "Add the `loaded` work of a change file to the pending work of the
@@ -105,9 +120,10 @@
   broken text."
   [text]
   (let [stored (change/try-read text)
-        {:keys [nodes labels]} (when (map? stored) stored)]
+        {:keys [nodes labels saved-as]} (when (map? stored) stored)]
     (when (and (= version (:version stored))
                (every? #(or (nil? %) (map? %)) [nodes labels])
+               (or (nil? saved-as) (string? saved-as))
                (usable? stored))
       (work stored))))
 
@@ -126,6 +142,12 @@
   [session stored]
   (-> (merge session (work app/default-state) stored)
       (dissoc :check :references)))
+
+(defn discard-work!
+  "Remove the pending work of the session, e.g. once its changes are
+  merged."
+  []
+  (swap! app/session with-work nil))
 
 #?(:cljs
    (do
