@@ -182,14 +182,19 @@ dn:word-1 a ontolex:Word ;
             (is (identical? before @instance/db))
             (is (= generation @instance/generation))
             (is (= "hunden" (spelling)))))
-        (testing "a reload that fails halfway still increments the generation"
-          (let [generation @instance/generation
-                broken     [[#'instance/search-index
-                             #(throw (ex-info "can't be built" {}))]]]
-            (with-redefs [instance/derived broken]
-              (is (thrown? ExceptionInfo (instance/reload-merged! two))))
-            (is (< generation @instance/generation)
-                "since the database was already replaced")))
+        (testing "a reload that fails while building leaves the site unchanged"
+          (let [before     @instance/db
+                index      @instance/search-index
+                generation @instance/generation
+                broken     (fn [db]
+                             (delay (throw (ex-info "can't be built" {}))))]
+            (with-redefs-fn {#'instance/->search-index broken}
+              #(is (thrown? ExceptionInfo (instance/reload-merged! (merged)))))
+            (is (identical? before @instance/db)
+                "the database is only replaced once everything is built")
+            (is (identical? index @instance/search-index))
+            (is (= generation @instance/generation))
+            (is (= "hunden" (spelling)))))
         (testing "a map with fewer changes takes the others away again"
           (instance/reload-merged! (merged))
           (is (= "hund" (spelling))))))))

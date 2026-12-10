@@ -270,7 +270,9 @@ Three things follow:
   site keeps from its data: the hypernym graph (3.0 s), the search index
   (3.1 s) and the synset relations (1.2 s) are built again from nothing.
 - **Merged changes cost no memory that can be measured,** and a reload
-  leaves none behind. Nothing is written to disk.
+  leaves none behind. Nothing is written to disk. While a reload builds, it
+  holds what the site keeps from its data twice, which was 125 MB more on
+  10 December 2026. That isn't tried with the 1500 MB of the public site.
 
 ### A buffered db in Theophrastus
 
@@ -428,10 +430,12 @@ Built so far, on 9 December 2026:
   a minute (`watch-merged!` in web.instance), and when the changes differ
   from the ones that it shows, it makes the layer again and swaps it in
   (`reload-merged!`). A file that it can't use leaves the site as it is,
-  with one warning in the log. Tried on the running site with a copy of the
-  merged file: one more change file showed on its page after 58 seconds, a
-  text that isn't a merged file and a file for another release were each
-  refused with one warning, and the real file was taken in again.
+  with one warning in the log. So does a reload that fails while it builds,
+  since nothing is replaced before everything is built. Tried on the running
+  site with a copy of the merged file: one more change file showed on its
+  page after 58 seconds, a text that isn't a merged file and a file for
+  another release were each refused with one warning, and the real file was
+  taken in again.
 
 - **A browser in edit mode asks before it reuses a response.** Pages,
   lookups, searches and SPARQL answers have `no-cache` in edit mode, and a
@@ -519,12 +523,12 @@ changes.
   reads the file that the setting names once a minute and compares it with
   the list that its layer was made from. A merge reaches your computer when
   you pull the checkout of the changes repository. The new
-  layer is made beside the old one and swapped in when it is ready. What the
-  site keeps from its data is then built again and swapped in piece by
-  piece, which takes about 8 seconds. A request in that time can read the
-  new data with an old search index, and only step 3 gives each request one
-  view from start to end. The pages that are kept in memory are emptied, or
-  they would keep the old layer alive.
+  layer is made beside the old one. What the site keeps from its data is
+  then built again from the new layer, which takes about 8 seconds, and all
+  of it is swapped in at the end. A request in that time reads the old
+  data, and a reload that fails leaves the site as it was. Only step 3 gives
+  each request one view from start to end. The pages that are kept in
+  memory are emptied, or they would keep the old layer alive.
 - **A merged file that can't be used leaves the site as it is.** If the file
   isn't a change file, or one of its changes can't be made on the release,
   the site keeps its layer and logs why. A site stops over such a file only

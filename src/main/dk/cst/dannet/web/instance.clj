@@ -126,8 +126,8 @@ merged changes on top, all but the :dataset have them (see with-merged)."}
   (delay (build-db! false)))
 
 (defn- ->superproperty-closure
-  []
-  (delay (theo/superproperties (:inference @db))))
+  ([] (->superproperty-closure db))
+  ([db] (delay (theo/superproperties (:inference @db)))))
 
 (defonce superproperty-closure (->superproperty-closure))
 
@@ -169,13 +169,13 @@ merged changes on top, all but the :dataset have them (see with-merged)."}
   (run! io/delete-file (.listFiles (cache-dir))))
 
 (defn- ->derived
-  "Delay of the derived structure `nm`: read from the on-disk cache when one
-  exists, otherwise built with `build` and written to the cache. `attach` adds
-  the uncached parts (memoised fns).
+  "Delay of the derived structure `nm` for the `db` delay: read from the
+  on-disk cache when one exists, otherwise built with `build` and written to
+  the cache. `attach` adds the uncached parts (memoised fns).
 
   With merged changes on top, the structure is built in memory. The cache
   belongs to the release, so it is neither read nor written then."
-  [nm build attach]
+  [db nm build attach]
   (delay
     (attach (if (:merged @db)
               (build)
@@ -185,11 +185,10 @@ merged changes on top, all but the :dataset have them (see with-merged)."}
                     x))))))
 
 (defn- build-hypernym-graph
-  "Build the cached part of `hypernym-graph` from the base graph."
-  []
+  "Build the cached part of `hypernym-graph` from the base graph `bg`."
+  [bg]
   (tel/trace! {:id :dannet.graph/hypernym-graph :run-val :elided}
-              (let [bg  (:base @db)
-                    hg  (sim/build-hypernym-graph bg)
+              (let [hg  (sim/build-hypernym-graph bg)
                     nd  (sim/node-depths hg)
                     pos (sim/synset->pos bg)]
                 {:graph           hg
@@ -207,8 +206,11 @@ merged changes on top, all but the :dataset have them (see with-merged)."}
                          :lru/threshold 10000)))
 
 (defn- ->hypernym-graph
-  []
-  (->derived "hypernym-graph" build-hypernym-graph attach-ancestor-distances))
+  ([] (->hypernym-graph db))
+  ([db]
+   (->derived db "hypernym-graph"
+              #(build-hypernym-graph (:base @db))
+              attach-ancestor-distances)))
 
 (defonce hypernym-graph (->hypernym-graph))
 
@@ -218,9 +220,9 @@ merged changes on top, all but the :dataset have them (see with-merged)."}
 
 (defn- build-hyponym-graph
   "Build the cached part of `hyponym-graph` by inverting `hypernym-graph`."
-  []
+  [hypernym-graph]
   (tel/trace! {:id :dannet.graph/hyponym-graph :run-val :elided}
-              (let [{:keys [graph orthogonal-only]} @hypernym-graph]
+              (let [{:keys [graph orthogonal-only]} hypernym-graph]
                 {:graph           (sim/build-hyponym-graph graph)
                  :orthogonal-only orthogonal-only})))
 
@@ -234,25 +236,30 @@ merged changes on top, all but the :dataset have them (see with-merged)."}
                    :lru/threshold 10000)))
 
 (defn- ->hyponym-graph
-  []
-  (->derived "hyponym-graph" build-hyponym-graph attach-descendant-count))
+  ([] (->hyponym-graph db hypernym-graph))
+  ([db hypernym-graph]
+   (->derived db "hyponym-graph"
+              #(build-hyponym-graph @hypernym-graph)
+              attach-descendant-count)))
 
 (defonce hyponym-graph (->hyponym-graph))
 
 (defn- build-meronym-graph
-  "Build the cached part of `meronym-graph` from the base graph.
+  "Build the cached part of `meronym-graph` from the base graph `bg`.
 
   Same shape as `hyponym-graph` so `hyponymy/hyponym-tree` can build meronym
   sunburst trees over it unchanged; no meronym is orthogonal-only."
-  []
+  [bg]
   (tel/trace! {:id :dannet.graph/meronym-graph :run-val :elided}
-              (let [bg (:base @db)]
-                {:graph           (sim/build-meronym-graph bg)
-                 :orthogonal-only #{}})))
+              {:graph           (sim/build-meronym-graph bg)
+               :orthogonal-only #{}}))
 
 (defn- ->meronym-graph
-  []
-  (->derived "meronym-graph" build-meronym-graph attach-descendant-count))
+  ([] (->meronym-graph db))
+  ([db]
+   (->derived db "meronym-graph"
+              #(build-meronym-graph (:base @db))
+              attach-descendant-count)))
 
 (defonce meronym-graph (->meronym-graph))
 
@@ -283,10 +290,9 @@ merged changes on top, all but the :dataset have them (see with-merged)."}
 
 (defn- build-search-index
   "Build `search-index`: the sorted search strings and their entries for every
-  DanNet written representation and COR word form."
-  []
-  (let [{:keys [dataset dn]} @db
-        words   (->> (theo/q dn op/written-representations)
+  DanNet written representation and COR word form in the db map `dannet`."
+  [{:keys [dataset dn] :as dannet}]
+  (let [words   (->> (theo/q dn op/written-representations)
                      (into #{} (map '?writtenRep))
                      (map str))
         forms   (->> (theo/q (theo/named-graph dataset prefix/cor-graph)
@@ -299,8 +305,9 @@ merged changes on top, all but the :dataset have them (see with-merged)."}
                 (sort-search-entries entries))))
 
 (defn- ->search-index
-  []
-  (->derived "search-index" build-search-index identity))
+  ([] (->search-index db))
+  ([db]
+   (->derived db "search-index" #(build-search-index @db) identity)))
 
 (defonce search-index (->search-index))
 
@@ -392,10 +399,11 @@ lemma, capped at 200 items."}
          (into {}))))
 
 (defn- ->synset-rels
-  []
-  (delay
-    (tel/trace! {:id :dannet.graph/synset-relations :run-val :elided}
-                (find-synset-relations (:inference @db)))))
+  ([] (->synset-rels db))
+  ([db]
+   (delay
+     (tel/trace! {:id :dannet.graph/synset-relations :run-val :elided}
+                 (find-synset-relations (:inference @db))))))
 
 (defonce synset-rels (->synset-rels))
 
@@ -422,6 +430,21 @@ Increment it as the last step of a replacement. If old data or caches are
 still in use, a response generated from them would get the new number."}
   generation
   (atom 0))
+
+(defn- ->structures
+  "Return a map from each derived-structure var to a delay of the structure
+  built from the `db` delay.
+
+  The delays only read `db` and each other, never the vars, so everything
+  can be built before anything is replaced."
+  [db]
+  (let [hypernym-graph (->hypernym-graph db)]
+    {#'hypernym-graph        hypernym-graph
+     #'hyponym-graph         (->hyponym-graph db hypernym-graph)
+     #'meronym-graph         (->meronym-graph db)
+     #'search-index          (->search-index db)
+     #'superproperty-closure (->superproperty-closure db)
+     #'synset-rels           (->synset-rels db)}))
 
 (defn- rebuild!
   "Build each of the `structures` again, pairs of a var and its constructor,
@@ -481,15 +504,17 @@ still in use, a response generated from them would get the new number."}
   can't be shown, and the site then stays as it is.
 
   The database stays open, and the on-disk cache is left alone (see
-  ->derived). The derived structures are swapped in one by one as they are
-  built, so for a few seconds a request can read the new data with an old
-  search index."
+  ->derived). All derived structures are built before anything is replaced,
+  so a failed reload changes nothing. Both sets are in memory meanwhile."
   [merged]
-  (let [site (with-merged @db (:schema-uris @dannet-opts) merged)]
-    (alter-var-root #'db (constantly (doto (delay site) deref)))
-    (rebuild! (into derived
-                    [[#'superproperty-closure ->superproperty-closure]
-                     [#'synset-rels ->synset-rels]]))
+  (let [site       (with-merged @db (:schema-uris @dannet-opts) merged)
+        db'        (doto (delay site) deref)
+        structures (->structures db')]
+    (run! (comp deref val) structures)
+    (alter-var-root #'db (constantly db'))
+    (doseq [[v structure] structures]
+      (alter-var-root v (constantly structure)))
+    (memo/memo-clear! autocomplete)
     ;; these keep what they have read by the db that it was read from
     (run! memo/memo-clear!
           [q/expanded-entity q/hypernym-ancestry search/label-lookup])
