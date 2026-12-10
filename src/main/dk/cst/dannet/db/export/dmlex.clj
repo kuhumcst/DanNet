@@ -566,7 +566,8 @@
 (defn run-queries
   "Fetch the DMLex source data from `db`. Everything but the schema statements
   comes from the raw graphs, which hold only what the DanNet releases state."
-  [{:keys [dataset inference]}]
+  [{:keys [dataset inference] :as db}]
+  (release/assert-no-merged-changes db)
   (let [g            (theo/named-graph dataset prefix/dn-graph)
         cor-g        (theo/named-graph dataset prefix/cor-graph)
         dds-g        (theo/named-graph dataset prefix/dds-graph)

@@ -214,7 +214,9 @@ applied on top. The changes are applied in memory when the database is
 loaded (see `with-merged` in
 [web.instance](/src/main/dk/cst/dannet/web/instance.clj)), so the database
 itself isn't modified. The editor's lookups and the loading of a change file
-read the same data as the pages.
+read the same data as the pages. The exports and the statistics describe a
+release, so they refuse to run on such a site (see
+`assert-no-merged-changes` in release).
 
 The site checks the merged file once a minute and applies it again when it
 has changed (see `take-in-merged!`). If that fails, e.g. because the file is

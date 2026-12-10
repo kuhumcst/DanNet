@@ -24,6 +24,20 @@
   then makes none of the changes of the next release."
   (= from to))
 
+(defn assert-no-merged-changes
+  "Throw when the `dannet` db map has merged changes on top of its release
+  (see with-merged in dk.cst.dannet.web.instance).
+
+  The exports and the statistics call this first. Their files are named
+  after the release, so they have to describe the release alone."
+  [dannet]
+  (when-let [{:keys [release changes]} (:merged dannet)]
+    (throw (ex-info (str "This db map has merged changes on top of the"
+                         " release " release ", so the result wouldn't"
+                         " describe that release. Start DanNet without"
+                         " DANNET_CHANGES and run this again.")
+                    {:release release :merged (count changes)}))))
+
 (def cor-version
   "The COR₁ edition the cor: graph is built from; named in the source file
   fetched from https://ordregister.dk/files/."

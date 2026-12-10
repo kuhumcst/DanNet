@@ -8,6 +8,11 @@
             [dk.cst.theophrastus.term :as term]
             [dk.cst.dannet.change.repository :as repository]
             [dk.cst.dannet.db.bootstrap :as bootstrap]
+            [dk.cst.dannet.db.export.csv :as csv]
+            [dk.cst.dannet.db.export.dmlex :as dmlex]
+            [dk.cst.dannet.db.export.rdf :as rdf]
+            [dk.cst.dannet.db.export.wn-lmf :as wn-lmf]
+            [dk.cst.dannet.db.stats :as stats]
             [dk.cst.dannet.prefix :as prefix]
             [dk.cst.dannet.release :as release]
             [dk.cst.dannet.test-util :as util]
@@ -129,6 +134,22 @@ dn:word-1 rdfs:label \"hund\" ."))
 dn:word-1 a ontolex:Word ;
   ontolex:canonicalForm [ ontolex:writtenRep \"hund\"@da ] ."))
     nil merged))
+
+(deftest exports-of-a-site-with-merged-changes
+  (let [site    (site (merged (respell "hund" "hunde")))
+        refused #"merged changes on top of the release 2000-01-01"]
+    (is (nil? (release/assert-no-merged-changes (dissoc site :merged)))
+        "a db map that holds its release alone can be exported")
+    (testing "the exports and the statistics refuse the site"
+      (is (thrown-with-msg? ExceptionInfo refused (rdf/export-rdf! site)))
+      (is (thrown-with-msg? ExceptionInfo refused (csv/export-csv! site)))
+      (is (thrown-with-msg? ExceptionInfo refused (wn-lmf/run-queries site)))
+      (is (thrown-with-msg? ExceptionInfo refused (dmlex/run-queries site)))
+      (is (thrown-with-msg? ExceptionInfo refused (stats/current-stats site)))
+      (is (thrown-with-msg? ExceptionInfo refused
+                            (stats/link-stats stats/legacy-dir site)))
+      (is (thrown-with-msg? ExceptionInfo refused
+                            (stats/export-relation-mapping! site))))))
 
 (defn- with-site
   "Call `f` with the db map `site` as the running site, and put the site and

@@ -128,6 +128,7 @@
   complete model as an export target, set :complete to true."
   ([{:keys [dataset inference] :as dannet} dir & {:keys [complete]
                                                   :or   {complete false}}]
+   (release/assert-no-merged-changes dannet)
    (let [in-dir       (partial str dir)
          version      release/to
          complete-ttl (in-dir (prefix/export-file "rdf" 'dn "complete"))

@@ -179,6 +179,8 @@ The web application now has an edit mode, and its pages include the merged chang
 
 The site checks the file once a minute, so new changes show up shortly after you pull them. With edit mode off, your browser may reuse a page for up to a day.
 
+The exports and the statistics describe a release, so they refuse to run while the merged changes are applied. Start the nREPL without the variable to run them.
+
 ### Testing a Release Build
 
 Using Docker (requires Docker daemon running):
