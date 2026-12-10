@@ -252,7 +252,8 @@
   request, an EDN text as a change file has it (see
   shapes/validate-changes). The body can also be a map of the :changes and
   a :base of changes that are made first and aren't checked, e.g. the ones
-  merged since the release.
+  merged since the release. Without a :base, the merged changes of the site
+  are the base.
 
   A change can break a rule of a resource that it doesn't name, e.g. one
   that refers to a removed resource. So the labels of the first hundred
@@ -260,12 +261,17 @@
   work is limited, and a file that is refused has an :error (see limited)."
   {:name  ::check
    :enter (fn [{:keys [request] :as ctx}]
-            (let [{:keys [dataset inference]} @instance/db
+            (let [{:keys [dataset inference merged]} @instance/db
                   check (limited
                           request
                           (fn [{:keys [base changes] :as file} deadline]
-                            (shapes/validate-changes dataset base changes
-                                                     deadline)))
+                            ;; An empty :base stays the base, so that a
+                            ;; check can start from the release alone.
+                            (shapes/validate-changes
+                              dataset
+                              (or base (:changes merged))
+                              changes
+                              deadline)))
                   about (into #{}
                               (comp (keep :focus-node)
                                     (filter keyword?)

@@ -237,9 +237,11 @@ is a hash of the body.
 
 The body of the request can also be a map of the `:changes` and a `:base`.
 The server makes the changes of the base first and doesn't validate them.
-They are changes that are accepted already, e.g. the ones merged since the
-release that the server shows, so the check runs on the data as it will be.
-The editor doesn't send a base yet.
+They are changes that are accepted already, so the check runs on the data as
+it will be. The check job of the changes repository sends every other merged
+file as the base. The editor sends none, and the server then uses the merged
+changes that its pages show. An empty base is still a base, so such a check
+runs on the release alone.
 
 Anyone can call the check in production, so the work on a change file has
 limits (see `limited` in web.edit). The load route has the same ones.

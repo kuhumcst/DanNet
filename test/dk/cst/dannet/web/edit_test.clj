@@ -1,10 +1,14 @@
 (ns dk.cst.dannet.web.edit-test
-  "Tests for the limits on the work that a route does on a change file."
+  "Tests for the limits on the work that a route does on a change file, and
+  for what a check starts from."
   (:require [clojure.java.io :as io]
-            [clojure.test :refer [deftest is]]
+            [clojure.test :refer [deftest is testing]]
             [taoensso.telemere :as t]
             [dk.cst.dannet.change :as change]
-            [dk.cst.dannet.web.edit :as edit])
+            [dk.cst.dannet.db.bootstrap :as bootstrap]
+            [dk.cst.dannet.test-util :as util]
+            [dk.cst.dannet.web.edit :as edit]
+            [dk.cst.dannet.web.instance :as instance])
   (:import [java.io ByteArrayInputStream]))
 
 (defn- request
@@ -46,3 +50,44 @@
         (is (= {:refused :failed} (throw! (IllegalStateException. "x")))
             "whatever else goes wrong is a refusal and never thrown")
         (is (= {:refused :failed} (throw! (StackOverflowError.))))))))
+
+(defn- relabel
+  "A change that gives word-1 the label `to` in place of `from`."
+  [from to]
+  {:retract #{[:dn/word-1 :rdfs/label from]}
+   :add     #{[:dn/word-1 :rdfs/label to]}})
+
+(def site
+  "The db map of a site that holds the word hund in the release 2000-01-01,
+  with one merged file on top that relabels it hunde."
+  (delay
+    (instance/with-merged
+      (bootstrap/dataset->db (util/ttl->dataset "
+@prefix dn: <https://wordnet.dk/dannet/data/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+<https://wordnet.dk/dannet/data> owl:versionInfo \"2000-01-01\" .
+dn:word-1 rdfs:label \"hund\" ."))
+      nil
+      {:release "2000-01-01"
+       :files   [{:name "2000-02-01T1000-plural.edn" :changes 1}]
+       :changes [(relabel "hund" "hunde")]})))
+
+(deftest base-of-a-check
+  (let [check (fn [body]
+                (with-redefs [instance/db site]
+                  (-> {:request (request (.getBytes (pr-str body)))}
+                      ((:enter edit/check-ic))
+                      (get-in [:content :check]))))
+        made? #(contains? (check %) :results)]
+    (testing "a file without a base"
+      (is (made? [(relabel "hunde" "hundene")])
+          "is checked on top of the merged changes of the site")
+      (is (not (made? [(relabel "hund" "hundene")]))
+          "so a change to the release as it was can't be made"))
+    (testing "a base in the request takes their place"
+      (is (made? {:base    [(relabel "hund" "hunden")]
+                  :changes [(relabel "hunden" "hundene")]}))
+      (is (made? {:base [] :changes [(relabel "hund" "hundene")]})
+          "also an empty one, which leaves the release")
+      (is (not (made? {:base [] :changes [(relabel "hunde" "hundene")]}))))))
