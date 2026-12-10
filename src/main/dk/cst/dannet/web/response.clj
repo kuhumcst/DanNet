@@ -20,7 +20,8 @@
             [dk.cst.dannet.db.export.json-ld :refer [json-ld-ify]]
             [dk.cst.dannet.db.query :as q])
   (:import [java.io ByteArrayOutputStream]
-           [java.util Date]
+           [java.security MessageDigest]
+           [java.util Date HexFormat]
            [dk.cst.theophrastus.term LangString Literal]
            [flatland.ordered.map OrderedMap]
            [org.apache.jena.query ResultSet]
@@ -29,7 +30,41 @@
            [org.apache.jena.sparql.resultset ResultSetMem]))
 
 (def one-day-cache
+  "The Cache-Control of a response that a browser may reuse for a day without
+  asking. Only the browser keeps it (private), and no proxy on the way."
   "private, max-age=86400")
+
+(defn edit-mode?
+  "Is edit mode on in the browser that made the `request`? Only a site with
+  the editor has it."
+  [request]
+  (boolean (and (instance/editor?)
+                (shared/get-cookie request :edit-mode))))
+
+(defn cache-control
+  "The Cache-Control of the `response` to the `request`.
+
+  A browser may reuse a response for a day. In edit mode it asks before
+  each reuse (no-cache), since the data changes when a change file is merged
+  (see instance/reload-merged!). In development it asks about each file."
+  [request {:keys [headers] :as response}]
+  ;; A file has a Last-Modified. Without a cache time, a browser guesses one
+  ;; from that date and can go on showing an old file for days.
+  (if (get headers "Last-Modified")
+    (if shared/development? "no-cache" one-day-cache)
+    (if (edit-mode? request) "no-cache" one-day-cache)))
+
+(defn weak-etag
+  "An ETag for the `body` of a response, a string or bytes: a hash of it.
+
+  A weak ETag (W/) says that a copy means the same, but may differ in its
+  bytes. They do differ, since Caddy compresses the body on its way out."
+  [body]
+  (let [bs (if (string? body) (.getBytes ^String body "UTF-8") body)]
+    (str "W/\""
+         (.formatHex (HexFormat/of)
+                     (.digest (MessageDigest/getInstance "SHA-1") ^bytes bs))
+         "\"")))
 
 ;; https://javascript.plainenglish.io/what-is-cache-busting-55366b3ac022
 (def version-hash
@@ -262,8 +297,7 @@
   [request data]
   (assoc data
     :full-screen (shared/get-cookie request :full-screen)
-    :edit-mode (and (instance/editor?)
-                    (shared/get-cookie request :edit-mode))
+    :edit-mode (edit-mode? request)
     :detail-level (or (shared/get-cookie request :detail-level)
                       :normal)))
 

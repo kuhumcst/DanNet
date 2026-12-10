@@ -177,7 +177,7 @@ The [editor](doc/editor.md) is turned off by default. It needs the changes that 
 
 The web application now has an edit mode, and its pages include the merged changes. They are applied in memory, so the database itself isn't modified.
 
-The site checks the file once a minute, so new changes show up shortly after you pull them. Your browser may still have the old page cached for up to a day, so reload the page without the cache.
+The site checks the file once a minute, so new changes show up shortly after you pull them. With edit mode off, your browser may reuse a page for up to a day.
 
 ### Testing a Release Build
 

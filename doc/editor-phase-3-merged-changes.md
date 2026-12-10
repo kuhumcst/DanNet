@@ -433,10 +433,28 @@ Built so far, on 9 December 2026:
   text that isn't a merged file and a file for another release were each
   refused with one warning, and the real file was taken in again.
 
+- **A browser in edit mode asks before it reuses a response.** Pages,
+  lookups, searches and SPARQL answers have `no-cache` in edit mode, and a
+  cache time of a day otherwise. Each has an `ETag`, a hash of its body, so
+  a browser whose copy is still right gets a 304 with no body. One
+  interceptor adds the cache headers of the whole site (`->cache-ic` in
+  web.resources, with the rule in `cache-control` in web.response). The
+  rule gives every file a day as well. A stylesheet or the script had no
+  cache time before, so a browser guessed one from the file's date. Tried
+  in a browser: in edit mode the second fetch of a page took 300 bytes,
+  where the first took 18 KB, and without edit mode the second fetch made
+  no request.
+
 Not built yet: the check against the site's own list, the two size limits,
 the refusal of the exports, and what the editor says and does about merged
-changes. Until an editing site sends its pages without a cache time, a
-browser can show a page from before a merge for a day.
+changes.
+
+Also not built: an `ETag` that is known before a response is made. The
+server still makes a response to find out that a browser's copy is right,
+so a 304 saves the transfer and not the work. An `ETag` made from the
+site's state and the request would save the work too. It needs the SPARQL
+result cache to be keyed by the database first, or an old result could be
+confirmed to a browser after a reload.
 
 - **Theophrastus gets `buffered`** (see "A buffered db in Theophrastus").
   It replaces the three things that DanNet makes by hand today: the copy in
@@ -506,8 +524,10 @@ browser can show a page from before a merge for a day.
 - **The exports and the statistics refuse a site with the layer on.** They
   would describe the release with the merged changes, under the name of the
   release.
-- **An editing site sends its pages and lookups without a cache time.** They
-  are kept for a day in the browser today.
+- **A browser in edit mode asks before it reuses a page or a lookup.**
+  Other browsers keep them for a day. A page that isn't there is never
+  kept: the page of an entry that a later merge makes would otherwise stay
+  missing in the browser for a day.
 - **The editor says what it works from,** e.g. "the release of 2 October
   2026, with 12 merged changes and 3 of your own".
 - **Pending changes that are merged leave the editor.** Once your own file is

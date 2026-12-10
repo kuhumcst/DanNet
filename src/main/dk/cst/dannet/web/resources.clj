@@ -174,8 +174,7 @@
                              :body   (body-fn (resp/with-cookies request content)
                                               (resp/->page request content page-meta))}))
                   (update-in [:response :headers] merge
-                             (-> {"Content-Type"  content-type
-                                  "Cache-Control" resp/one-day-cache}
+                             (-> {"Content-Type" content-type}
                                  (merge (resp/attachment-header title content-type)))))))})
 
 (def error-ic
@@ -232,6 +231,33 @@
                                                               page-meta))
                                         (str (::anom/message anomaly)
                                              "\n"))})))}))
+
+(defn ->cache-ic
+  "Create an interceptor that adds cache headers to the response to a GET or
+  a HEAD, with the `opts` below. A response with a body gets an ETag too.
+
+  - :cache-control, a function of the request and the response that returns
+    the Cache-Control header (how a browser may reuse its copy), or nil"
+  [{:keys [cache-control] :as opts}]
+  (interceptor/interceptor
+    {:name  ::cache
+     :leave (fn [{:keys [request response] :as ctx}]
+              (let [{:keys [status headers body]} response
+                    value (when (and (#{:get :head} (:request-method request))
+                                     (= 200 status)
+                                     ;; a route that has set the header itself
+                                     ;; keeps it, e.g. no-store
+                                     (not (get headers "Cache-Control")))
+                            (cache-control request response))]
+                (cond-> ctx
+                  value
+                  (assoc-in [:response :headers "Cache-Control"] value)
+
+                  ;; The ETag names this version of the body. A browser sends
+                  ;; it back, and not-modified then answers 304 with no body.
+                  (and value (or (string? body) (bytes? body)))
+                  (assoc-in [:response :headers "ETag"]
+                            (resp/weak-etag body)))))}))
 
 (defn frontpage-redirect
   [_]
@@ -633,8 +659,7 @@
    ;; The timeout of endpoint/defaults applies in development too. To lift
    ;; it there, use (if shared/development? nil 30000) as the :timeout; a
    ;; query then runs for the seconds of its timeout parameter, or forever.
-   :headers     (assoc endpoint/safety-headers
-                  "Cache-Control" resp/one-day-cache)})
+   :headers     endpoint/safety-headers})
 
 (def sparql-page-types
   "The media types of the pages of the SPARQL editor; the endpoint writes
@@ -940,7 +965,6 @@
                         filename (last (str/split path #"/"))
                         cd       (str "attachment; filename=\"" filename "\"")]
                     (-> (ring/resource-response path)
-                        (assoc-in [:headers "Cache-Control"] resp/one-day-cache)
                         (assoc-in [:headers "Content-Disposition"] cd))))]
     ["/schema/:prefix" :get handler :route-name ::schema-download]))
 
@@ -953,7 +977,6 @@
                         cd   (str "attachment; filename=\"" file "\"")]
                     (-> (ring/file-response file {:root root})
                         (assoc-in [:headers "Content-Type"] "text/turtle")
-                        (assoc-in [:headers "Cache-Control"] resp/one-day-cache)
                         (assoc-in [:headers "Content-Disposition"] cd))))]
     ["/export/:type/:prefix" :get handler :route-name ::export]))
 

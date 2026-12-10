@@ -218,8 +218,15 @@ read the same data as the pages.
 
 The site checks the merged file once a minute and applies it again when it
 has changed (see `take-in-merged!`). A file that it can't use, e.g. one for
-another release, is logged once and leaves the site as it is. A page that the
-browser has cached still shows the old data for up to a day.
+another release, is logged once and leaves the site as it is.
+
+A browser may reuse a page, a lookup or a SPARQL answer for a day. In edit
+mode they are sent with `no-cache` (see `cache-control` in
+[web.response](/src/main/dk/cst/dannet/web/response.clj)), so the browser
+asks before each reuse and a newly merged change shows up. Each response has
+an `ETag`, a hash of its body, and a browser whose copy is still right gets
+a 304 with no body (see `->cache-ic` in
+[web.resources](/src/main/dk/cst/dannet/web/resources.clj)).
 
 The body of the request can also be a map of the `:changes` and a `:base`.
 The server makes the changes of the base first and doesn't validate them.
