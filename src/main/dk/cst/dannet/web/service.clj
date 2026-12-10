@@ -211,7 +211,7 @@
   pre-warming the expanded-entity cache for the largest synsets."
   []
   (async/thread @instance/db @instance/synset-rels (instance/warm-up!)
-                (instance/warm-entity-cache! 25)))
+                (instance/warm-entity-cache!)))
 
 (defn start []
   (init-logging!)

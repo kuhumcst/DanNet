@@ -408,19 +408,22 @@ lemma, capped at 200 items."}
 (defonce synset-rels (->synset-rels))
 
 (defn warm-entity-cache!
-  "Pre-compute the expanded entities of the `n` synsets with most hyponyms.
+  "Pre-compute the expanded entities of the `n` synsets with most hyponyms,
+  25 by default.
 
   Their entity look-ups are by far the slowest (multiple seconds when cold),
-  so warming the LRU cache at boot spares the first visitor of each page."
-  [n]
-  (let [g (:inference @db)]
-    (tel/trace! {:id      :dannet.graph/warm-entity-cache
-                 :run-val :elided
-                 :data    {:n n}}
-                (doseq [[synset _] (->> (:graph @hyponym-graph)
-                                        (sort-by (comp count val) >)
-                                        (take n))]
-                  (q/expanded-entity g synset)))))
+  so warming the LRU cache at boot and after a reload spares the first
+  visitor of each page."
+  ([] (warm-entity-cache! 25))
+  ([n]
+   (let [g (:inference @db)]
+     (tel/trace! {:id      :dannet.graph/warm-entity-cache
+                  :run-val :elided
+                  :data    {:n n}}
+                 (doseq [[synset _] (->> (:graph @hyponym-graph)
+                                         (sort-by (comp count val) >)
+                                         (take n))]
+                   (q/expanded-entity g synset))))))
 
 (defonce ^{:doc "A counter that is incremented every time the site's data has
 been replaced. It identifies the data that something was generated from,
@@ -505,7 +508,8 @@ still in use, a response generated from them would get the new number."}
 
   The database stays open, and the on-disk cache is left alone (see
   ->derived). All derived structures are built before anything is replaced,
-  so a failed reload changes nothing. Both sets are in memory meanwhile."
+  so a failed reload changes nothing. Both sets are in memory meanwhile.
+  The entity cache is warmed up at the end (see warm-entity-cache!)."
   [merged]
   (let [site       (with-merged @db (:schema-uris @dannet-opts) merged)
         db'        (doto (delay site) deref)
@@ -524,7 +528,12 @@ still in use, a response generated from them would get the new number."}
                :id    :dannet.graph/merged-reloaded
                :data  {:files (count (:files merged))
                        :count (count (:changes merged))}}
-              "Showing the merged changes of the changed file")))
+              "Showing the merged changes of the changed file")
+    ;; The reload itself has succeeded, so an error here must not fail it.
+    (try
+      (warm-entity-cache!)
+      (catch Exception e
+        (tel/error! {:id :dannet.graph/warm-entity-cache-error} e)))))
 
 (defn take-in-merged!
   "Read the merged `file`, and show its changes on the site when they
