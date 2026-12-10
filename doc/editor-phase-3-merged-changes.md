@@ -611,6 +611,45 @@ the REPL as the trial did, and read many pages from both. If they don't fit,
 the other way is a second hosted site for editing. It needs its own copy of
 the database, since two servers can't open the same one.
 
+Measured on 10 December 2026, before anything else in this step. A site was
+started on this computer with the settings of the public one: a heap of
+1500 MB, Jena's cache of goals limited to 32768, and no validation at the
+start (`--no-bootstrap`). The merged view was made beside the release from
+the REPL, and pages were read over HTTP, four at a time. The numbers are
+the heap that is still in use after a collection:
+
+| State | Heap |
+| --- | --- |
+| One view, after the start | 485 MB |
+| One view, after 6200 pages | 508 MB |
+| Two views, after making the second | 646 MB |
+| Two views, after 6200 pages from the second | 640 MB |
+| Two views, both read at once | 646 MB |
+| Three views, as during a reload | 793 MB |
+| Two views, after the 100 largest pages, eight at a time | 686 MB |
+
+- **Two views fit.** The second view costs about 150 MB, and a reload about
+  150 MB more while the old and the new merged view both exist. The heap
+  doesn't grow with the number of pages read, since every cache has a
+  limit. The collector ran for 1 to 2 % of the time, and nothing ran out of
+  memory.
+- **Pages from the merged view are slower.** With one reader, a page that
+  wasn't cached took 17 ms from the release and 45 ms from the merged view
+  (the median of 300 synsets, in both orders). With four readers, 3100
+  pages took 43 seconds from the release and 174 from the merged view. The
+  cause is inference on top of the buffered db: reading every triple of
+  1500 synsets through inference took 1.6 seconds on the release and 7.5 on
+  the merged view, and 20 against 45 ms without inference. Only editors
+  read the merged view in this step, and the editing site of today has the
+  same speed. It is worth a look in Theophrastus before the public site
+  gets editors.
+- **What the measurement doesn't cover.** It ran the code from source on
+  Java 26 and a computer with 48 GB of memory, where the public site runs a
+  jar on Java 21. The memory outside the heap, which the database's files
+  use, isn't in the numbers. A second view opens no database of its own, so
+  it adds little there. The merged file had 12 changes, and a larger one
+  makes the merged view larger.
+
 - **Edit mode picks the view,** for every route: off is the release, and on
   is the layer.
 - **Each request gets its view.** About thirty places read the one database
@@ -849,6 +888,6 @@ site builds these structures in memory and leaves the folder alone.
 | Does the merged file become a map that names its files? | Yes, built on 9 December 2026. A plain change file is no longer a merged file. |
 | Where does the merged file get the name of its release? | From the newest folder in `released/`, built on 9 December 2026, with a folder for 2 October 2026. Moving the files at a release changes the name too, so it can't be forgotten. |
 | What sets off a new layer? | The site reads the merged file once a minute, built on 9 December 2026. No webhook (wrong turn 17). |
-| Do two views fit in the memory of the public site? | Not known. Step 3 starts by measuring it. |
+| Do two views fit in the memory of the public site? | Yes, measured on 10 December 2026 (see step 3): about 650 MB of the 1500 MB heap, and about 800 MB during a reload. Pages from the merged view are two to four times slower. |
 | What about release code that isn't a change file? | Leave it out of the layer, say so in the editor's line about what it works from, and prefer change files for anything an editor should see. |
 | When does the public site get the check route? | Not part of this plan. It needs this branch on `master`. |
