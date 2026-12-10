@@ -536,31 +536,30 @@ still in use, a response generated from them would get the new number."}
         (tel/error! {:id :dannet.graph/warm-entity-cache-error} e)))))
 
 (defn take-in-merged!
-  "Read the merged `file`, and show its changes on the site when they
-  differ from the ones that the site shows (see reload-merged!). A file that
-  can't be used leaves the site as it is, with a warning in the log.
+  "Read the merged `file` and reload the site with its changes, unless the
+  site already shows them (see reload-merged!). If that fails, the site is
+  left unchanged and the next call tries again.
 
-  Returns what it found, which the next call takes as `seen`. A file that is
-  as the last call found it is left alone, so the warning comes once."
-  [file seen]
+  Returns the reason for a failure, or nil. The next call takes it as
+  `warned`, so that the same reason is only logged once."
+  [file warned]
   (let [found (try
                 (repository/read-merged file)
                 (catch Exception e
                   {:unusable (ex-message e)}))
-        why   (when (not= found seen)
-                (or (:unusable found)
-                    (try
-                      (when (not= found (:merged @db))
-                        (reload-merged! found))
-                      nil
-                      (catch Exception e
-                        (ex-message e)))))]
-    (when why
+        why   (or (:unusable found)
+                  (try
+                    (when (not= found (:merged @db))
+                      (reload-merged! found))
+                    nil
+                    (catch Exception e
+                      (or (ex-message e) (.getName (class e))))))]
+    (when (and why (not= why warned))
       (tel/log! {:level :warn
                  :id    :dannet.graph/merged-unusable
                  :data  {:file file :why why}}
-                "The merged file can't be used, so the site stays as it is"))
-    found))
+                "The merged file couldn't be loaded, so the site is unchanged"))
+    why))
 
 (defonce ^{:doc "What checks the merged file of the site once a minute, or
 nil when nothing does (see watch-merged!)."}
@@ -580,9 +579,9 @@ nil when nothing does (see watch-merged!)."}
   []
   (unwatch-merged!)
   (when-let [file (and release/between-releases? (:changes @dannet-opts))]
-    (let [seen    (volatile! nil)
+    (let [warned  (volatile! nil)
           check   #(try
-                     (vreset! seen (take-in-merged! file @seen))
+                     (vreset! warned (take-in-merged! file @warned))
                      ;; a task that throws is never run again
                      (catch Throwable e
                        (tel/error! {:id :dannet.graph/merged-watch-error} e)))

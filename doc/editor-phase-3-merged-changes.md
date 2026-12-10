@@ -431,11 +431,12 @@ Built so far, on 9 December 2026:
   from the ones that it shows, it makes the layer again and swaps it in
   (`reload-merged!`). A file that it can't use leaves the site as it is,
   with one warning in the log. So does a reload that fails while it builds,
-  since nothing is replaced before everything is built. Tried on the running
-  site with a copy of the merged file: one more change file showed on its
-  page after 58 seconds, a text that isn't a merged file and a file for
-  another release were each refused with one warning, and the real file was
-  taken in again.
+  since nothing is replaced before everything is built. The next check
+  tries again, and a reload ends by warming the pages of the largest
+  synsets, as a start does. Tried on the running site with a copy of the
+  merged file: one more change file showed on its page after 58 seconds, a
+  text that isn't a merged file and a file for another release were each
+  refused with one warning, and the real file was taken in again.
 
 - **A browser in edit mode asks before it reuses a response.** Pages,
   lookups, searches and SPARQL answers have `no-cache` in edit mode, and a

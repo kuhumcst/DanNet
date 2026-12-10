@@ -205,8 +205,8 @@ dn:word-1 a ontolex:Word ;
         three    (conj-change two (respell "hunden" "hundene"))
         file     (File/createTempFile "merged" ".edn")
         write!   #(spit file (if (string? %) % (repository/merged-text %)))
-        take!    (fn [seen]
-                   (t/with-signals (instance/take-in-merged! file seen)))
+        take!    (fn [warned]
+                   (t/with-signals (instance/take-in-merged! file warned)))
         warnings (fn [{:keys [signals]}]
                    (count (filter (comp #{:warn} :level) signals)))
         site     (site one)]
@@ -214,13 +214,13 @@ dn:word-1 a ontolex:Word ;
       (with-site site
         (fn []
           (write! one)
-          (is (= one (:value (take! nil))))
+          (is (nil? (:value (take! nil))))
           (is (identical? site @instance/db)
-              "a file that is what the site shows changes nothing")
+              "a file that matches what the site shows changes nothing")
           (write! two)
-          (let [taken (take! one)]
-            (is (= two (:value taken)))
-            (is (= "hunden" (spelling)) "a changed file is shown")
+          (let [taken (take! nil)]
+            (is (nil? (:value taken)))
+            (is (= "hunden" (spelling)) "a changed file is loaded")
             (is (zero? (warnings taken))))
           (let [before @instance/db]
             (doseq [[what text]
@@ -230,23 +230,39 @@ dn:word-1 a ontolex:Word ;
                      "a change that the release doesn't fit"
                      (repository/merged-text (merged (respell "kat" "katte")))}]
               (write! text)
-              (let [taken (take! two)]
+              (let [taken (take! nil)]
+                (is (string? (:value taken)) what)
                 (is (= 1 (warnings taken)) what)
                 (is (identical? before @instance/db) what)
                 (is (zero? (warnings (take! (:value taken))))
-                    "the warning comes once for a file that stays as it is")))
+                    "the same reason is only logged once")))
             (io/delete-file file)
-            (let [taken (take! two)]
-              (is (:unusable (:value taken)) "a file that is gone")
+            (let [taken (take! nil)]
+              (is (string? (:value taken)) "a file that is gone")
               (is (= 1 (warnings taken)))
               (is (identical? before @instance/db))))
-          (testing "a file that can be used again is shown"
+          (testing "a file that can be loaded again is shown"
             (write! three)
-            (is (zero? (warnings (take! {:unusable "gone"}))))
+            (is (zero? (warnings (take! "gone"))))
             (is (= "hundene" (spelling)))
             (write! one)
-            (take! three)
-            (is (= "hunde" (spelling)) "also one with fewer changes"))))
+            (take! nil)
+            (is (= "hunde" (spelling)) "also one with fewer changes"))
+          (testing "a reload that fails while building is tried again"
+            (let [builds (atom 0)
+                  broken (fn [db]
+                           (swap! builds inc)
+                           (delay (throw (ex-info "can't be built" {}))))
+                  _      (write! two)
+                  failed (with-redefs-fn {#'instance/->search-index broken}
+                           #(vector (take! nil) (take! "can't be built")))]
+              (is (= 2 @builds) "once per call while the file isn't shown")
+              (is (= [1 0] (map warnings failed))
+                  "with one warning for the same reason")
+              (is (= "hunde" (spelling)) "and the site is unchanged meanwhile")
+              (is (nil? (:value (take! "can't be built"))))
+              (is (= "hunden" (spelling))
+                  "the next call loads the file once it can be built")))))
       (finally
         (io/delete-file file true)))))
 

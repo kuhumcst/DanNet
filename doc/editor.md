@@ -217,8 +217,9 @@ itself isn't modified. The editor's lookups and the loading of a change file
 read the same data as the pages.
 
 The site checks the merged file once a minute and applies it again when it
-has changed (see `take-in-merged!`). A file that it can't use, e.g. one for
-another release, is logged once and leaves the site as it is.
+has changed (see `take-in-merged!`). If that fails, e.g. because the file is
+for another release, the site is left unchanged, a warning is logged once,
+and the next check tries again.
 
 Browsers can cache pages, lookups and SPARQL results for a day. In edit mode
 these are sent with `no-cache` instead (see `cache-control` in
