@@ -196,6 +196,24 @@
 (defonce executor
   (txn/executor 1 {:queue 4 :name "edit"}))
 
+(def max-base-bytes
+  "The most bytes that the :base of a check may hold. The check job sends
+  every change that is merged since the release as the base, so it has room
+  for several change files."
+  (* 8 change/max-file-bytes))
+
+(defn too-large?
+  "Is the :changes or the :base of the change `file` over its size limit
+  (see change/max-file-bytes and max-base-bytes)?
+
+  Each is measured as the text of a change file (see change/file-text). The
+  changes of a file then have the same size in the editor's check, which
+  has no base, and in the check of its pull request, which has one."
+  [{:keys [base changes] :as file}]
+  (let [size #(alength (.getBytes ^String (change/file-text %) "UTF-8"))]
+    (or (< change/max-file-bytes (size changes))
+        (< max-base-bytes (size base)))))
+
 (defn limited
   "The value of `f` called with the change file in the body of the Ring
   `request` and the time, in milliseconds, at which time-limit is up, on
@@ -204,9 +222,10 @@
   A file comes from anyone, so the work never throws. It returns a map of
   the :error for a body that isn't a change file and for a change that
   can't be made, with that :change. Work that isn't done is :refused as
-  :too-large, :busy or, with a line in the log, :failed."
+  :too-large (see too-large?), :busy or, with a line in the log, :failed."
   [request f]
-  (let [text     (endpoint/body-text request change/max-file-bytes)
+  (let [text     (endpoint/body-text request (+ change/max-file-bytes
+                                                max-base-bytes))
         deadline (+ (System/currentTimeMillis) time-limit)
         failed   (fn [e]
                    (t/log! {:level :error :error e}
@@ -217,7 +236,9 @@
       (try
         (txn/with-hard-timeout executor time-limit
           (if-some [file (change/read-file text)]
-            (f file deadline)
+            (if (too-large? file)
+              {:refused :too-large}
+              (f file deadline))
             {:error "Not a change file"}))
         (catch TimeoutException _
           {:refused :busy})

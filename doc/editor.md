@@ -246,7 +246,10 @@ runs on the release alone.
 Anyone can call the check in production, so the work on a change file has
 limits (see `limited` in web.edit). The load route has the same ones.
 
-- **Size:** the body can hold 1 MB. A larger one is answered with 413.
+- **Size:** the changes can hold 1 MB and the base 8 MB, each measured as
+  the text of a change file (see `too-large?`). More is answered with 413.
+  The limits are separate so that a file that passes in the editor isn't
+  refused as too large on its pull request, where the base is sent along.
 - **One at a time:** the work runs on one thread, and four calls can wait
   for it. A check validates on a whole processor and keeps its changes in
   memory, and the production host has two processors.

@@ -344,8 +344,8 @@
       #?(:clj (catch StackOverflowError _)))))
 
 (def max-file-bytes
-  "The most bytes that a change file may hold, with the changes that a check
-  makes first. The editor and the server both refuse a larger one."
+  "The most bytes that a change file may hold. The editor and the server
+  both refuse a larger one."
   (* 1024 1024))
 
 (defn read-file

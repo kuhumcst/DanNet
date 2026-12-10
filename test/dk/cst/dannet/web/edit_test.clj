@@ -28,8 +28,6 @@
                          file))
         "a file can have a base")
     (is (= {:refused :too-large}
-           (edit/limited (request (inc change/max-file-bytes)) file)))
-    (is (= {:refused :too-large}
            (edit/limited {:headers {"content-length" "99999999"}} file))
         "a body that says it is too large isn't read")
     (is (= {:error "Not a change file"}
@@ -50,6 +48,36 @@
         (is (= {:refused :failed} (throw! (IllegalStateException. "x")))
             "whatever else goes wrong is a refusal and never thrown")
         (is (= {:refused :failed} (throw! (StackOverflowError.))))))))
+
+(deftest size-limits
+  (let [of-size (fn [n]
+                  (let [text (apply str (repeat n "x"))]
+                    [{:add #{[:dn/word-1 :rdfs/comment text]}}]))
+        limited (fn [body]
+                  (edit/limited (request (.getBytes (pr-str body)))
+                                (fn [_ _] :done)))]
+    (is (= :done (limited (of-size 1000))))
+    (is (= {:refused :too-large}
+           (limited (of-size change/max-file-bytes)))
+        "a file over 1 MB")
+    (testing "a check with a base has a limit for each"
+      (is (= :done
+             (limited {:base    (of-size (* 2 change/max-file-bytes))
+                       :changes (of-size 1000)}))
+          "the base can be larger than a file")
+      (is (= {:refused :too-large}
+             (limited {:base    (of-size 1000)
+                       :changes (of-size change/max-file-bytes)}))
+          "the file is as limited as it is without a base")
+      (is (= {:refused :too-large}
+             (limited {:base    (of-size edit/max-base-bytes)
+                       :changes (of-size 1000)}))
+          "and so is the base"))
+    (is (= {:refused :too-large}
+           (edit/limited (request (+ 1 change/max-file-bytes
+                                     edit/max-base-bytes))
+                         (fn [_ _] :done)))
+        "a body that is larger than both together isn't read to its end")))
 
 (defn- relabel
   "A change that gives word-1 the label `to` in place of `from`."
