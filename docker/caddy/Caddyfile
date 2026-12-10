@@ -32,6 +32,15 @@ wordnet.dk, localhost {
 
     # The default content-type matcher does NOT include Transit, so entity
     # data payloads (~1 MB for the largest synsets) went uncompressed.
+    #
+    # Caddy doesn't cache responses. DanNet sets its own cache headers (see
+    # ->cache-ic in web.resources), and two details depend on encode:
+    #
+    # - DanNet only sends weak ETags (W/), since encode rewrites strong ones.
+    # - DanNet's 304 responses always include a Vary header. The encode
+    #   directive appends Accept-Encoding to it. Without the header,
+    #   Accept-Encoding would be the only value, and browsers would reuse a
+    #   cached page across cookies and languages.
     encode gzip {
         match {
             header Content-Type text/*

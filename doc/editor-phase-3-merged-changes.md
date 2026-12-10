@@ -435,8 +435,8 @@ Built so far, on 9 December 2026:
 
 - **A browser in edit mode asks before it reuses a response.** Pages,
   lookups, searches and SPARQL answers have `no-cache` in edit mode, and a
-  cache time of a day otherwise. Each has an `ETag`, a hash of its body, so
-  a browser whose copy is still right gets a 304 with no body. One
+  cache time of a day otherwise. Each has an `ETag`, so a browser whose
+  copy is still right gets a 304 with no body. One
   interceptor adds the cache headers of the whole site (`->cache-ic` in
   web.resources, with the rule in `cache-control` in web.response). The
   rule gives every file a day as well. A stylesheet or the script had no
@@ -445,16 +445,24 @@ Built so far, on 9 December 2026:
   where the first took 18 KB, and without edit mode the second fetch made
   no request.
 
+- **In production, the `ETag` is known before a response is made.** It is
+  made from the request and the generation of the site's data, a number
+  that goes up as the last step of each reload (`etag` in web.resources,
+  `generation` in web.instance). A browser whose copy is still right gets
+  its 304 before the route runs, so an unchanged page costs the server no
+  work. That 304 names the request headers of the `ETag` in its `Vary`.
+  Without one, Caddy adds a `Vary` that names `Accept-Encoding` alone, and
+  a browser then reuses its copy for another language or for edit mode.
+  The SPARQL result cache has the database in its key for this, or an
+  old result could be confirmed to a browser after a reload. Development
+  keeps the hash of the body, since a reloaded namespace changes a response
+  there while the data stays the same. Tried on a copy of the local site
+  with the option on: the page of the largest synset took 133 ms to make
+  and 1 ms to confirm.
+
 Not built yet: the check against the site's own list, the two size limits,
 the refusal of the exports, and what the editor says and does about merged
 changes.
-
-Also not built: an `ETag` that is known before a response is made. The
-server still makes a response to find out that a browser's copy is right,
-so a 304 saves the transfer and not the work. An `ETag` made from the
-site's state and the request would save the work too. It needs the SPARQL
-result cache to be keyed by the database first, or an old result could be
-confirmed to a browser after a reload.
 
 - **Theophrastus gets `buffered`** (see "A buffered db in Theophrastus").
   It replaces the three things that DanNet makes by hand today: the copy in

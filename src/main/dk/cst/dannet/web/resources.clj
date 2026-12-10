@@ -233,31 +233,74 @@
                                              "\n"))})))}))
 
 (defn ->cache-ic
-  "Create an interceptor that adds cache headers to the response to a GET or
-  a HEAD, with the `opts` below. A response with a body gets an ETag too.
+  "Create an interceptor that adds cache headers to GET and HEAD responses,
+  using the `opts` below. Responses with a body also get an ETag.
 
-  - :cache-control, a function of the request and the response that returns
-    the Cache-Control header (how a browser may reuse its copy), or nil"
-  [{:keys [cache-control] :as opts}]
+  - :cache-control, a function of the request and response that returns the
+    Cache-Control value (how browsers may cache the response), or nil
+  - :etag, a function of the request that returns the response's ETag (an
+    identifier for one version of it) before the response is generated;
+    without it, the ETag is a hash of the body
+  - :vary, the request headers that :etag reads (required with :etag)"
+  [{:keys [cache-control etag vary] :as opts}]
+  {:pre [(or (nil? etag) (seq vary))]}
   (interceptor/interceptor
     {:name  ::cache
+     :enter (when etag
+              (fn [{:keys [request] :as ctx}]
+                ;; Compute the ETag before the route runs. If the data changes
+                ;; meanwhile, the response keeps the old ETag and is refetched.
+                (let [tag (when (= :get (:request-method request))
+                            (etag request))]
+                  (if (and tag
+                           (= tag (get-in request [:headers "if-none-match"])))
+                    ;; The browser's cached copy is still valid, so the route
+                    ;; is skipped. The 304 must include Vary: Caddy would
+                    ;; otherwise set it to only Accept-Encoding (see the
+                    ;; Caddyfile).
+                    (let [response {:status  304
+                                    :headers {"ETag" tag
+                                              "Vary" (conneg/vary-header vary)}}
+                          value    (cache-control request response)]
+                      (assoc ctx :response
+                                 (cond-> response
+                                   value (assoc-in [:headers "Cache-Control"]
+                                                   value))))
+                    (assoc ctx ::etag tag)))))
      :leave (fn [{:keys [request response] :as ctx}]
               (let [{:keys [status headers body]} response
                     value (when (and (#{:get :head} (:request-method request))
                                      (= 200 status)
-                                     ;; a route that has set the header itself
-                                     ;; keeps it, e.g. no-store
+                                     ;; Routes can set their own
+                                     ;; Cache-Control, e.g. no-store.
                                      (not (get headers "Cache-Control")))
                             (cache-control request response))]
                 (cond-> ctx
                   value
                   (assoc-in [:response :headers "Cache-Control"] value)
 
-                  ;; The ETag names this version of the body. A browser sends
-                  ;; it back, and not-modified then answers 304 with no body.
+                  ;; Use the ETag from :etag, or else a hash of the body. The
+                  ;; not-modified interceptor returns 304 when a request has
+                  ;; the same ETag in If-None-Match.
                   (and value (or (string? body) (bytes? body)))
                   (assoc-in [:response :headers "ETag"]
-                            (resp/weak-etag body)))))}))
+                            (or (::etag ctx) (resp/weak-etag body))))))}))
+
+(def vary
+  "The request headers that DanNet's responses can vary on."
+  (into ["Accept" "Accept-Language"] (:vary negotiation)))
+
+(defn etag
+  "Return the ETag of the response to the `request`, without generating the
+  response.
+
+  The ETag is a hash of everything the response depends on: the generation
+  of the site's data (see instance/generation), the server start
+  (resp/version-hash), the URL, and the request headers in vary."
+  [{:keys [uri query-string headers] :as request}]
+  (resp/weak-etag (pr-str [@instance/generation resp/version-hash
+                           uri query-string
+                           (map headers (map str/lower-case vary))])))
 
 (defn frontpage-redirect
   [_]

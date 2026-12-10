@@ -179,19 +179,21 @@
   "The operation `op` run on `db` as run-on-chosen-model does, with the
   `opts` of endpoint/run, through the result cache.
 
-  The cache key is what the result depends on: the query as Jena writes it,
-  which the page has already restricted, the inference parameter and the
-  graphs of the request. The row that a page looks ahead by is trimmed after
-  the cache, so that a page and a query with the same LIMIT share a result.
-  An :error isn't cached, and the result has :cached? when it came from the
-  cache.
+  The cache key is what the result depends on: the `db`, the query as Jena
+  writes it, which the page has already restricted, the inference parameter
+  and the graphs of the request. The row that a page looks ahead by is
+  trimmed after the cache, so that a page and a query with the same LIMIT
+  share a result. An :error isn't cached, and the result has :cached? when
+  it came from the cache.
 
   A query that isn't in the cache counts against the max-client-queries of
   the :client of `op`, and gets an :error of 429 when there are too many."
   [db {:keys [^Query sparql params default-graph-uri named-graph-uri client]
        :as   op} opts]
-  (let [k       [(.serialize sparql) (:inference params)
-                 default-graph-uri named-graph-uri]
+  ;; The key contains the identity hash of the db rather than the db itself,
+  ;; so the cache doesn't hold on to a db that has been replaced.
+  (let [k       [(System/identityHashCode db) (.serialize sparql)
+                 (:inference params) default-graph-uri named-graph-uri]
         cached? (cache/has? @result-cache k)]
     (if-not (or cached? (acquire! client))
       (assoc op :error {:status  429

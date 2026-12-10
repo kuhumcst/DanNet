@@ -414,14 +414,28 @@ lemma, capped at 200 items."}
                                         (take n))]
                   (q/expanded-entity g synset)))))
 
+(defonce ^{:doc "A counter that is incremented every time the site's data has
+been replaced. It identifies the data that something was generated from,
+e.g. in the ETag of a response.
+
+Increment it as the last step of a replacement. If old data or caches are
+still in use, a response generated from them would get the new number."}
+  generation
+  (atom 0))
+
 (defn- rebuild!
   "Build each of the `structures` again, pairs of a var and its constructor,
   and swap it in once it is built. Requests read the old one until then.
   The autocompletions that are remembered are dropped at the end."
   [structures]
-  (doseq [[v build] structures]
-    (alter-var-root v (constantly (doto (build) deref))))
-  (memo/memo-clear! autocomplete))
+  (try
+    (doseq [[v build] structures]
+      (alter-var-root v (constantly (doto (build) deref))))
+    (memo/memo-clear! autocomplete)
+    ;; Increment even when a build fails, since earlier structures are
+    ;; already replaced.
+    (finally
+      (swap! generation inc))))
 
 (defn warm-up!
   "Realise the derived structures from the on-disk cache, then rebuild each
@@ -450,7 +464,8 @@ lemma, capped at 200 items."}
                           [[#'superproperty-closure ->superproperty-closure]
                            [#'autocomplete ->autocomplete]
                            [#'synset-rels ->synset-rels]])]
-    (alter-var-root v (constantly (build)))))
+    (alter-var-root v (constantly (build))))
+  (swap! generation inc))
 
 (defn reset-db!
   "Replace the db delay so the next deref rebuilds, with `refetch?` controlling
@@ -479,6 +494,7 @@ lemma, capped at 200 items."}
     (run! memo/memo-clear!
           [q/expanded-entity q/hypernym-ancestry search/label-lookup])
     (sparql/reset-cache!)
+    (swap! generation inc)
     (tel/log! {:level :info
                :id    :dannet.graph/merged-reloaded
                :data  {:files (count (:files merged))

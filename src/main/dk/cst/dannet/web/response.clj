@@ -30,37 +30,42 @@
            [org.apache.jena.sparql.resultset ResultSetMem]))
 
 (def one-day-cache
-  "The Cache-Control of a response that a browser may reuse for a day without
-  asking. Only the browser keeps it (private), and no proxy on the way."
+  "Cache-Control value for a response that browsers can cache for a day
+  without revalidating. It is private, so proxies and other shared caches
+  can't store it."
   "private, max-age=86400")
 
 (defn edit-mode?
-  "Is edit mode on in the browser that made the `request`? Only a site with
-  the editor has it."
+  "Is the browser that sent the `request` in edit mode? This is always false
+  on a site without the editor."
   [request]
   (boolean (and (instance/editor?)
                 (shared/get-cookie request :edit-mode))))
 
 (defn cache-control
-  "The Cache-Control of the `response` to the `request`.
+  "Return the Cache-Control value for the `response` to the `request`.
 
-  A browser may reuse a response for a day. In edit mode it asks before
-  each reuse (no-cache), since the data changes when a change file is merged
-  (see instance/reload-merged!). In development it asks about each file."
+  Responses can be cached for a day. Two kinds use no-cache instead, which
+  makes the browser revalidate its copy before every use: responses in edit
+  mode, since merging a change file changes the data (see
+  instance/reload-merged!), and files in development."
   [request {:keys [headers] :as response}]
-  ;; A file has a Last-Modified. Without a cache time, a browser guesses one
-  ;; from that date and can go on showing an old file for days.
+  ;; Only file responses have Last-Modified. They need Cache-Control too:
+  ;; without it, browsers guess a lifetime from that date, often several days.
   (if (get headers "Last-Modified")
     (if shared/development? "no-cache" one-day-cache)
     (if (edit-mode? request) "no-cache" one-day-cache)))
 
 (defn weak-etag
-  "An ETag for the `body` of a response, a string or bytes: a hash of it.
+  "Return a weak ETag for `content` (a string or bytes), based on its hash.
 
-  A weak ETag (W/) says that a copy means the same, but may differ in its
-  bytes. They do differ, since Caddy compresses the body on its way out."
-  [body]
-  (let [bs (if (string? body) (.getBytes ^String body "UTF-8") body)]
+  A weak ETag (prefixed with W/) marks responses as equivalent without being
+  byte-for-byte identical. That fits here, since Caddy compresses the body
+  after DanNet has set the ETag."
+  [content]
+  (let [bs (if (string? content)
+             (.getBytes ^String content "UTF-8")
+             content)]
     (str "W/\""
          (.formatHex (HexFormat/of)
                      (.digest (MessageDigest/getInstance "SHA-1") ^bytes bs))

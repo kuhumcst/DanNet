@@ -3,6 +3,7 @@
   (:require [clojure.test :refer [deftest is]]
             [io.pedestal.http :as http]
             [io.pedestal.http.ring-middlewares :as middleware]
+            [dk.cst.dannet.shared :as shared]
             [dk.cst.dannet.web.edit :as edit]
             [dk.cst.dannet.web.instance :as instance]
             [dk.cst.dannet.web.resources :as res]
@@ -25,4 +26,16 @@
   (let [names (map :name (::http/interceptors (service/->service-map {})))]
     (is (= [::middleware/not-modified ::res/cache]
            (filter #{::middleware/not-modified ::res/cache} names))
-        "not-modified is around it, and so sees the ETag that it adds")))
+        "the not-modified interceptor wraps it and can check its ETag")))
+
+(deftest etag-of-the-cache-interceptor
+  (let [enter (fn [development?]
+                (with-redefs [shared/development? development?]
+                  (->> (::http/interceptors (service/->service-map {}))
+                       (filter (comp #{::res/cache} :name))
+                       (first)
+                       :enter)))]
+    (is (nil? (enter true))
+        "development has no enter stage: the ETag is a hash of the body")
+    (is (some? (enter false))
+        "production computes the ETag when the request arrives")))

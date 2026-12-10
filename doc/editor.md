@@ -220,13 +220,19 @@ The site checks the merged file once a minute and applies it again when it
 has changed (see `take-in-merged!`). A file that it can't use, e.g. one for
 another release, is logged once and leaves the site as it is.
 
-A browser may reuse a page, a lookup or a SPARQL answer for a day. In edit
-mode they are sent with `no-cache` (see `cache-control` in
+Browsers can cache pages, lookups and SPARQL results for a day. In edit mode
+these are sent with `no-cache` instead (see `cache-control` in
 [web.response](/src/main/dk/cst/dannet/web/response.clj)), so the browser
-asks before each reuse and a newly merged change shows up. Each response has
-an `ETag`, a hash of its body, and a browser whose copy is still right gets
-a 304 with no body (see `->cache-ic` in
-[web.resources](/src/main/dk/cst/dannet/web/resources.clj)).
+revalidates its copy on every use and newly merged changes show up at once.
+
+Every response has an `ETag`, which the browser sends back when it
+revalidates. If the response hasn't changed, the server returns an empty 304
+(see `->cache-ic` in
+[web.resources](/src/main/dk/cst/dannet/web/resources.clj)). In production
+the `ETag` is a hash of the request and of a counter that is incremented on
+every reload (`etag` in web.resources, `generation` in web.instance), so the
+304 is returned without generating the response. In development the `ETag`
+is a hash of the body.
 
 The body of the request can also be a map of the `:changes` and a `:base`.
 The server makes the changes of the base first and doesn't validate them.

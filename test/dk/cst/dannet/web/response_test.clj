@@ -1,7 +1,6 @@
 (ns dk.cst.dannet.web.response-test
-  "Tests for what a response takes from the cookies of its request and from
-  whether its site has the editor: the preferences of a page, and how a
-  browser may reuse the response."
+  "Tests for the parts of a response that depend on cookies and on whether
+  the site has the editor: page preferences and cache headers."
   (:require [clojure.test :refer [deftest is]]
             [dk.cst.dannet.shared :as shared]
             [dk.cst.dannet.web.instance :as instance]
@@ -16,7 +15,7 @@
       (is (not (edit-mode {})) "off without the cookie"))
     (with-redefs [instance/editor? (constantly false)]
       (is (not (edit-mode on))
-          "the cookie doesn't count on a site without the editor"))))
+          "the edit-mode cookie is ignored on a site without the editor"))))
 
 (deftest editor-of-a-page
   (let [prefs (fn [editor?]
@@ -34,23 +33,23 @@
         file    {:headers {"Last-Modified" "Thu, 12 Nov 2026 08:11:36 GMT"}}]
     (with-redefs [instance/editor? (constantly true)]
       (is (= "private, max-age=86400" (resp/cache-control {} {}))
-          "a browser may reuse a response for a day")
+          "responses can be cached for a day")
       (is (= "no-cache" (resp/cache-control editing {}))
-          "but in edit mode it asks before each reuse")
+          "but edit mode uses no-cache")
       (with-redefs [shared/development? false]
         (is (= "private, max-age=86400" (resp/cache-control editing file))
-            "a file may be reused for a day too, also in edit mode"))
+            "files can be cached for a day, also in edit mode"))
       (with-redefs [shared/development? true]
         (is (= "no-cache" (resp/cache-control {} file))
-            "and in development the browser asks about a file each time")))
+            "but files use no-cache in development")))
     (with-redefs [instance/editor? (constantly false)]
       (is (= "private, max-age=86400" (resp/cache-control editing {}))
-          "the cookie doesn't count on a site without the editor"))))
+          "the edit-mode cookie is ignored on a site without the editor"))))
 
 (deftest weak-etags
   (is (re-matches #"W/\"[0-9a-f]{40}\"" (resp/weak-etag "hund"))
-      "an ETag is a hash of the body, marked as weak")
+      "the result is a weak ETag that contains a SHA-1 hash")
   (is (= (resp/weak-etag "hund") (resp/weak-etag (.getBytes "hund" "UTF-8")))
-      "the same for a string and for its bytes")
+      "a string and its bytes get the same ETag")
   (is (not= (resp/weak-etag "hund") (resp/weak-etag "hunde"))
-      "and another body has another one"))
+      "and different content gets a different ETag"))

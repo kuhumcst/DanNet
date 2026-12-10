@@ -88,6 +88,21 @@
                            :default-graph-uri ["http://example.org/g"]))
       "a graph that the db doesn't have"))
 
+(deftest result-cache-of-another-db
+  (sparql/reset-cache!)
+  (let [op      (-> {:query             "SELECT ?o { ex:a ex:p ?o }"
+                     :params            {}
+                     :default-graph-uri []
+                     :named-graph-uri   []}
+                    (endpoint/prepare {:prefixes prefixes})
+                    (sparql/page {}))
+        cached? (fn [db]
+                  (:cached? (sparql/run-cached db op {})))]
+    (is (not (cached? @dbs)))
+    (is (cached? @dbs) "a query comes from the cache the second time")
+    (is (not (cached? (into {} @dbs)))
+        "but not for another db, even one with the same data")))
+
 (deftest auto-inference
   (sparql/reset-cache!)
   (is (= [1 nil true] (run "SELECT ?o { ex:c ex:p ?o }" {:limit "10"}))

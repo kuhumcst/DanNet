@@ -148,9 +148,14 @@
         (cond->
           (not shared/development?) (update ::http/interceptors #(cons %2 %1) dannet-rate-limit-ic))
         (update ::http/interceptors #(cons %2 %1)
-                (res/->cache-ic {:cache-control resp/cache-control}))
-        ;; Answers 304 when the browser's copy is still current. It has to be
-        ;; around the cache interceptor, which adds the ETag that it goes by.
+                (res/->cache-ic
+                  (cond-> {:cache-control resp/cache-control}
+                    ;; Development hashes the body instead: reloading a
+                    ;; namespace can change a response without changing data.
+                    (not shared/development?) (assoc :etag res/etag
+                                                     :vary res/vary))))
+        ;; Returns 304 when the browser's cached copy is still valid. It must
+        ;; wrap the cache interceptor to see the ETag that is set there.
         (update ::http/interceptors #(cons %2 %1) (middleware/not-modified))
         (update ::http/interceptors #(cons %2 %1) trailing-slash)
         (update ::http/interceptors #(cons %2 %1) res/error-ic)

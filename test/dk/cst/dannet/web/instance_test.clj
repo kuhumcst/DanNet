@@ -136,6 +136,7 @@ dn:word-1 a ontolex:Word ;
   [site f]
   (with-redefs [instance/db                    (delay site)
                 instance/dannet-opts           (atom {})
+                instance/generation            (atom 0)
                 instance/hypernym-graph        instance/hypernym-graph
                 instance/hyponym-graph         instance/hyponym-graph
                 instance/meronym-graph         instance/meronym-graph
@@ -165,8 +166,11 @@ dn:word-1 a ontolex:Word ;
             "on the database that it had open")
         (is (some #{"hunden"} (:ks @instance/search-index))
             "and what it keeps from its data follows")
+        (is (pos? @instance/generation)
+            "and the generation is incremented")
         (testing "changes that can't be shown leave the site as it is"
-          (let [before @instance/db]
+          (let [before     @instance/db
+                generation @instance/generation]
             (is (thrown? ExceptionInfo
                          (instance/reload-merged!
                            (merged (respell "kat" "katte"))))
@@ -176,7 +180,16 @@ dn:word-1 a ontolex:Word ;
                            (assoc two :release "2000-06-01")))
                 "changes for another release")
             (is (identical? before @instance/db))
+            (is (= generation @instance/generation))
             (is (= "hunden" (spelling)))))
+        (testing "a reload that fails halfway still increments the generation"
+          (let [generation @instance/generation
+                broken     [[#'instance/search-index
+                             #(throw (ex-info "can't be built" {}))]]]
+            (with-redefs [instance/derived broken]
+              (is (thrown? ExceptionInfo (instance/reload-merged! two))))
+            (is (< generation @instance/generation)
+                "since the database was already replaced")))
         (testing "a map with fewer changes takes the others away again"
           (instance/reload-merged! (merged))
           (is (= "hund" (spelling))))))))
