@@ -305,18 +305,24 @@
   [resource]
   (str/join (butlast (guess-parts (rdf-resource->uri resource)))))
 
+(defn registered-export
+  "Return the filename registered for `prefix`, `type` and `variant`, or nil
+  if there is none."
+  [type prefix variant]
+  (get-in (assoc schemas 'oewn-extension oewn-extension)
+          [prefix :download type (or variant :default)]))
+
 (defn export-file
   "Return filename registered for `prefix` and `type`; accepts `variant` too."
   [type prefix & [variant]]
-  (doto (get-in (assoc schemas 'oewn-extension oewn-extension)
-                [prefix :download type (or variant :default)])
+  (doto (registered-export type prefix variant)
     (assert)))
 
 (defn prefix->schema-path
-  "Return resource path for schema registered at `prefix`."
+  "Return resource path for schema registered at `prefix`, or nil if there is
+  none. Some prefixes have :no-schema or a URL in place of a path."
   [prefix]
-  (doto (get-in schemas [prefix :alt])
-    (assert)))
+  (get-in schemas [prefix :alt]))
 
 (def schema-uris
   "URIs where relevant schemas can be fetched."

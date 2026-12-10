@@ -15,6 +15,7 @@
             [io.pedestal.http.body-params :refer [body-params]]
             [io.pedestal.http.route :refer [decode-query-part]]
             [io.pedestal.interceptor :as interceptor]
+            [ring.util.mime-type :as mime]
             [ring.util.response :as ring]
             [taoensso.telemere :as tel]
             [dk.cst.theophrastus :as theo]
@@ -1004,23 +1005,32 @@
 (def schema-download-route
   (let [handler (fn [{:keys [path-params] :as request}]
                   (let [{:keys [prefix]} path-params
-                        path     (prefix/prefix->schema-path (symbol prefix))
-                        filename (last (str/split path #"/"))
-                        cd       (str "attachment; filename=\"" filename "\"")]
-                    (-> (ring/resource-response path)
-                        (assoc-in [:headers "Content-Disposition"] cd))))]
+                        path (prefix/prefix->schema-path (symbol prefix))]
+                    ;; Returning nil gives a 404, e.g. for an unknown prefix
+                    ;; or one whose schema isn't bundled as a file.
+                    (when (string? path)
+                      (let [filename (last (str/split path #"/"))
+                            cd       (str "attachment; filename=\""
+                                          filename "\"")]
+                        (some-> (ring/resource-response path)
+                                (assoc-in [:headers "Content-Disposition"]
+                                          cd))))))]
     ["/schema/:prefix" :get handler :route-name ::schema-download]))
 
 (def export-route
   (let [handler (fn [{:keys [path-params query-params] :as request}]
                   (let [{:keys [prefix type variant]} (merge path-params
-                                                             query-params)
-                        file (prefix/export-file type (symbol prefix) variant)
-                        root (str "export/" type "/")
-                        cd   (str "attachment; filename=\"" file "\"")]
-                    (-> (ring/file-response file {:root root})
-                        (assoc-in [:headers "Content-Type"] "text/turtle")
-                        (assoc-in [:headers "Content-Disposition"] cd))))]
+                                                             query-params)]
+                    ;; Returning nil gives a 404, e.g. for an export that
+                    ;; isn't registered or whose file hasn't been generated.
+                    (when-let [file (prefix/registered-export
+                                      type (symbol prefix) variant)]
+                      (let [root (str "export/" type "/")
+                            cd   (str "attachment; filename=\"" file "\"")]
+                        (some-> (ring/file-response file {:root root})
+                                (ring/content-type (mime/ext-mime-type file))
+                                (assoc-in [:headers "Content-Disposition"]
+                                          cd))))))]
     ["/export/:type/:prefix" :get handler :route-name ::export]))
 
 ;; TODO: clean up this comment block, e.g. move some lines to other namespaces

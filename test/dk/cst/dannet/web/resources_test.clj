@@ -153,3 +153,23 @@
     (with-redefs [instance/generation (atom (inc @instance/generation))]
       (is (not= etag (res/etag request))
           "and so does a new generation of the site's data"))))
+
+(deftest downloads-that-do-not-exist
+  (let [schema (nth res/schema-download-route 2)
+        export (nth res/export-route 2)]
+    (is (= "attachment; filename=\"dannet-schema.ttl\""
+           (get-in (schema {:path-params {:prefix "dns"}})
+                   [:headers "Content-Disposition"]))
+        "a bundled schema is returned as a file")
+    (testing "a handler returns nil, which Pedestal turns into a 404, for"
+      (is (nil? (schema {:path-params {:prefix "nosuch"}}))
+          "an unknown schema prefix")
+      (is (nil? (schema {:path-params {:prefix "dn"}}))
+          "a prefix whose schema isn't bundled as a file")
+      (is (nil? (export {:path-params {:type "rdf" :prefix "nosuch"}}))
+          "an unknown export prefix")
+      (is (nil? (export {:path-params {:type "nosuch" :prefix "dn"}}))
+          "an unknown export type")
+      (is (nil? (export {:path-params  {:type "rdf" :prefix "dn"}
+                         :query-params {:variant "nosuch"}}))
+          "an unknown variant of an export"))))
