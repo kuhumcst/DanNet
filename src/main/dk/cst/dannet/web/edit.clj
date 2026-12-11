@@ -365,25 +365,29 @@
   "The routes of the editor that only a site with the editor has, by the
   paths that the browser asks for (see dk.cst.dannet.prefix)."
   #{[prefix/ontological-types-path
-     :get [res/media-type-negotiation-ic
+     :get [no-store-ic
+           res/media-type-negotiation-ic
            ontological-types-ic
            res/response-body-ic]
      :route-name ::ontological-types]
 
     [prefix/synsets-path
-     :get [res/media-type-negotiation-ic
+     :get [no-store-ic
+           res/media-type-negotiation-ic
            synsets-ic
            res/response-body-ic]
      :route-name ::synsets]
 
     [prefix/words-path
-     :get [res/media-type-negotiation-ic
+     :get [no-store-ic
+           res/media-type-negotiation-ic
            words-ic
            res/response-body-ic]
      :route-name ::words]
 
     [prefix/entry-path
-     :get [res/media-type-negotiation-ic
+     :get [no-store-ic
+           res/media-type-negotiation-ic
            entry-ic
            res/response-body-ic]
      :route-name ::entry]

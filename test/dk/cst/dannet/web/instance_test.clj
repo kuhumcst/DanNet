@@ -343,6 +343,19 @@ dn:word-1 a ontolex:Word ;
             "but not while a release is being produced"))
       (finally
         (instance/unwatch-merged!))))
+  (testing "stopping the watch lets a check that is running finish"
+    (let [started  (promise)
+          finished (atom false)]
+      (with-redefs [instance/dannet-opts     (atom {:changes "merged.edn"})
+                    instance/take-in-merged! (fn [_ _]
+                                               (deliver started true)
+                                               (Thread/sleep 200)
+                                               (reset! finished true)
+                                               nil)]
+        (instance/watch-merged!)
+        (deref started 5000 nil)
+        (instance/unwatch-merged!)
+        (is @finished "an interrupt would have ended its sleep"))))
   (testing "the first check is made right away"
     (let [file (File/createTempFile "merged" ".edn")]
       (spit file (repository/merged-text (merged (respell "hund" "hunde"))))

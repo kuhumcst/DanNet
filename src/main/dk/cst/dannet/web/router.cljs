@@ -80,12 +80,17 @@
 ;; The scroll position of the page content is kept in the state of each
 ;; history entry. New entries have none, so a new page starts at the top, while
 ;; going back or forward returns to where the page was left.
+(defn- stored-scroll
+  "The scroll position stored in the current history entry, or nil."
+  []
+  (some-> js/window.history.state .-scroll))
+
 (defn- restore-scroll!
   "Scroll the page content to the position stored in the current history
   entry, or to the top when there is none."
   []
   (when-let [content (js/document.getElementById "content")]
-    (.scroll content #js {:top (or (some-> js/window.history.state .-scroll) 0)})))
+    (.scroll content #js {:top (or (stored-scroll) 0)})))
 
 (def save-scroll-soon!
   (gfn/debounce app/save-scroll! 150))
@@ -184,12 +189,14 @@
 
       ;; Re-enable scroll-to-id (SPAs tend to break this feature). The id is
       ;; looked up directly, since ids such as what-is-sparql? are not valid
-      ;; CSS selectors.
-      (when-let [elem-with-id (some-> js/window.location.hash
-                                      (subs 1)
-                                      (not-empty)
-                                      (js/decodeURIComponent)
-                                      (js/document.getElementById))]
+      ;; CSS selectors. A stored scroll position comes first, so going back
+      ;; to a page or reloading it returns to where it was left.
+      (when-let [elem-with-id (when-not (stored-scroll)
+                                (some-> js/window.location.hash
+                                        (subs 1)
+                                        (not-empty)
+                                        (js/decodeURIComponent)
+                                        (js/document.getElementById)))]
         (.scrollIntoView elem-with-id))
 
       ;; Large Synset entities have truncated semantic relations on

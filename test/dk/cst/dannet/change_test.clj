@@ -474,6 +474,10 @@
            (change/read-file
              "{:base [] :changes [{:add #{[:dn/word-1 :rdfs/label \"x\"]}}]}"))
         "a file can be a map of its changes and the base that they follow")
+    (is (thrown-with-msg?
+          ExceptionInfo #"^The file is a merged file, not a change file$"
+          (change/read-file "{:release \"2026-10-02\" :files [] :changes []}"))
+        "a merged file is named as what it is")
     (testing "a file from a newer version of DanNet is never read in part"
       (is (thrown-with-msg?
             ExceptionInfo #"The file has a key .* doesn't know: :format"

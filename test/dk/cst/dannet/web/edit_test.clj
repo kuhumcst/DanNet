@@ -40,12 +40,19 @@
     (is (= {:error "Not a change file"} (edit/limited {} file))
         "a request without a body")
     (is (= (str "The file has a key that this version of DanNet doesn't know: "
-                ":release")
+                ":format")
            (:error (edit/limited
-                     (request (.getBytes (pr-str {:release "2000-01-01"
+                     (request (.getBytes (pr-str {:format  2
                                                   :changes [change]})))
                      file)))
         "a key of a newer version of DanNet is refused and not skipped")
+    (is (= "The file is a merged file, not a change file"
+           (:error (edit/limited
+                     (request (.getBytes (pr-str {:release "2000-01-01"
+                                                  :files   []
+                                                  :changes []})))
+                     file)))
+        "a merged file is named as what it is")
     (is (= {:error "It matches 0 times" :change change}
            (throw! (ex-info "It matches 0 times" {:change change})))
         "a change that can't be made")
@@ -146,3 +153,10 @@ dn:word-1 rdfs:label \"hund\" ."))
     (is (= "It is for another release"
            (:merged-problem (content "It is for another release")))
         "and why the site couldn't load its merged file, when it couldn't")))
+
+(deftest answers-that-arent-kept
+  (doseq [[path method interceptors] edit/routes
+          :when (= :get method)]
+    (is (some #{edit/no-store-ic} interceptors)
+        (str path " always reads the merged changes, so a browser never"
+             " keeps its answer"))))

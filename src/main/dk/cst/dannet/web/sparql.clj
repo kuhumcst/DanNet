@@ -8,7 +8,8 @@
             [clojure.string :as str]
             [dk.cst.theophrastus.endpoint :as endpoint]
             [dk.cst.theophrastus.txn :as txn])
-  (:import [org.apache.jena.query Query]
+  (:import [java.util Collections Map WeakHashMap]
+           [org.apache.jena.query Query]
            [org.apache.jena.sparql.core Var]
            [org.apache.jena.sparql.engine ResultSetStream]
            [org.apache.jena.sparql.resultset ResultSetMem]))
@@ -140,15 +141,25 @@
   (reset! result-cache
           (cache/ttl-cache-factory {} :ttl cache-ttl-ms)))
 
+;; The keys are weak, so that a token doesn't keep its db in memory.
+(defonce db-tokens
+  (Collections/synchronizedMap (WeakHashMap.)))
+
+(defn- db-token
+  "The object that stands for `db` in a cache key. It doesn't keep `db` in
+  memory, and two dbs never have the same one, unlike an identity hash."
+  [db]
+  (.computeIfAbsent ^Map db-tokens db (fn [_] (Object.))))
+
 (defn forget!
   "Drop the results that were made from `db` from the result cache, e.g.
   when the site stops showing `db` (see run-cached for the cache key)."
   [db]
-  (let [id (System/identityHashCode db)]
+  (let [token (db-token db)]
     (swap! result-cache
            (fn [results]
              (reduce cache/evict results
-                     (filter #(= id (first %)) (keys results)))))))
+                     (filter #(identical? token (first %)) (keys results)))))))
 
 (defn- copy-result
   "The operation `op` with a fresh iterator over its ResultSetMem, which
@@ -200,9 +211,7 @@
   the :client of `op`, and gets an :error of 429 when there are too many."
   [db {:keys [^Query sparql params default-graph-uri named-graph-uri client]
        :as   op} opts]
-  ;; The key contains the identity hash of the db rather than the db itself,
-  ;; so the cache doesn't hold on to a db that has been replaced.
-  (let [k       [(System/identityHashCode db) (.serialize sparql)
+  (let [k       [(db-token db) (.serialize sparql)
                  (:inference params) default-graph-uri named-graph-uri]
         cached? (cache/has? @result-cache k)]
     (if-not (or cached? (acquire! client))

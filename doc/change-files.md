@@ -150,7 +150,8 @@ file names:
 A site with the editor and the build of a release read this file (see
 `read-merged` in
 [change.repository](/src/main/dk/cst/dannet/change/repository.clj)). A plain
-change file isn't a merged file.
+change file isn't a merged file. A merged file isn't a change file either:
+the check and the editor refuse one, and say that it is a merged file.
 
 ## When the format changes
 

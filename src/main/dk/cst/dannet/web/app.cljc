@@ -241,7 +241,9 @@
                         (fn []
                           (when (= js/document.body js/document.activeElement)
                             (.focus focused #js {:preventScroll true}))))]
-         (navigate-to (str js/location.pathname js/location.search)
+         (navigate-to (str js/location.pathname
+                           js/location.search
+                           js/location.hash)
                       {:replace? true :keep-scroll? true})
          ;; Showing a page takes the focus away (see the router). A page
          ;; that is fetched is shown when its fetch is cleared.

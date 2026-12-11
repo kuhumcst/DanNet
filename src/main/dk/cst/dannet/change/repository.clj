@@ -90,7 +90,7 @@
              (every? map? changes)
              (= (count changes) (reduce + (map :changes files))))
       (do
-        (change/assert-known (str file) merged [:release :files :changes])
+        (change/assert-known (str file) merged change/merged-keys)
         (run! #(change/assert-known (str file) % [:name :changes]) files)
         merged)
       (throw (ex-info (str file " isn't a merged file: it has to name its"

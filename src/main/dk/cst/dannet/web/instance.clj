@@ -614,9 +614,12 @@ or nil when it could (see take-in-merged!)."}
        (nil? @merged-problem)))
 
 (defn unwatch-merged!
-  "Stop checking the merged file of the site."
+  "Stop checking the merged file of the site. A check that is running
+  finishes first."
   []
-  (some-> ^ScheduledExecutorService @merged-watch .shutdownNow)
+  ;; Not shutdownNow, which interrupts a check that is running. An interrupt
+  ;; can close a file that the thread is reading, e.g. one of the database.
+  (some-> ^ScheduledExecutorService @merged-watch .close)
   (reset! merged-watch nil)
   (reset! merged-problem nil))
 

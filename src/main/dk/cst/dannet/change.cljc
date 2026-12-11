@@ -364,13 +364,17 @@
   both refuse a larger one."
   (* 1024 1024))
 
+(def merged-keys
+  "The keys of a merged file (see change.repository/read-merged)."
+  [:release :files :changes])
+
 (defn read-file
   "The EDN `text` of a change file as a map of its :changes and its :base,
   the changes that are made first, which only a text that is such a map
   has. Nil when the text isn't a change file (see try-read).
 
-  Throws when the map has another key, with a message that names the key
-  (see assert-known)."
+  Throws when the text is a merged file. Throws too when the map has
+  another key, with a message that names the key (see assert-known)."
   [text]
   (let [body     (try-read text)
         changes? #(and (vector? %) (every? map? %))
@@ -378,6 +382,8 @@
                                           body
                                           {:changes body})]
     (when (and (changes? changes) (or (nil? base) (changes? base)))
+      (when (every? #(contains? file %) merged-keys)
+        (throw (ex-info "The file is a merged file, not a change file" {})))
       (assert-known "The file" file [:changes :base])
       file)))
 

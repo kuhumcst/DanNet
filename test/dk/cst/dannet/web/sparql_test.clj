@@ -54,12 +54,15 @@
   (doto (theo/db {:prefixes prefixes :transactional? false})
     (theo/transact! triples)))
 
-(def dbs
+(defn- ->dbs
   "A base model and an inference model, which alone knows what ex:c is."
-  (delay
-    (let [triples [[:ex/a :ex/p :ex/b] [:ex/a :ex/p :ex/c] [:ex/a :ex/p :ex/d]]]
-      {:base      (->db triples)
-       :inference (->db (conj triples [:ex/c :ex/p :ex/e]))})))
+  []
+  (let [triples [[:ex/a :ex/p :ex/b] [:ex/a :ex/p :ex/c] [:ex/a :ex/p :ex/d]]]
+    {:base      (->db triples)
+     :inference (->db (conj triples [:ex/c :ex/p :ex/e]))}))
+
+(def dbs
+  (delay (->dbs)))
 
 (defn- run
   "The number of rows, :has-more? and :inference? of the `query` on the page
@@ -100,11 +103,10 @@
                   (:cached? (sparql/run-cached db op {})))]
     (is (not (cached? @dbs)))
     (is (cached? @dbs) "a query comes from the cache the second time")
-    (is (not (cached? (into {} @dbs)))
-        "but not for another db, even one with the same data")
-    (testing "forgetting a db drops its results and keeps those of others"
-      (let [other (into {} @dbs)]
-        (cached? other)
+    (let [other (->dbs)]
+      (is (not (cached? other))
+          "but not for another db, even one with the same data")
+      (testing "forgetting a db drops its results and keeps those of others"
         (sparql/forget! other)
         (is (not (cached? other)))
         (is (cached? @dbs))))))

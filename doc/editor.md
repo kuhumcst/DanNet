@@ -233,14 +233,17 @@ release, the site is left unchanged, a warning is logged once, and the next
 check tries again. A site that can't use its merged file when it starts
 shows the release in edit mode too, and the changes page says why.
 
-Browsers can cache pages, lookups and SPARQL results for a day. In edit mode
-these are sent with `no-cache` instead (see `cache-control` in
+Browsers can cache pages and SPARQL results for a day. In edit mode these
+are sent with `no-cache` instead (see `cache-control` in
 [web.response](/src/main/dk/cst/dannet/web/response.clj)), so the browser
 revalidates its copy on every use and newly merged changes show up at once.
+The editor's own lookups, e.g. of the words that start with a text, read the
+merged changes in both modes. They are sent with `no-store`, so a browser
+never keeps them.
 
-Every response has an `ETag`, which the browser sends back when it
-revalidates. If the response hasn't changed, the server returns an empty 304
-(see `->cache-ic` in
+A response that the browser can cache has an `ETag`, which the browser sends
+back when it revalidates. If the response hasn't changed, the server returns
+an empty 304 (see `->cache-ic` in
 [web.resources](/src/main/dk/cst/dannet/web/resources.clj)). In production
 the `ETag` is a hash of the request and of a counter that is incremented on
 every reload (`etag` in web.resources, `generation` in web.instance), so the
