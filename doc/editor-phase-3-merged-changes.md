@@ -633,7 +633,7 @@ the heap that is still in use after a collection:
   doesn't grow with the number of pages read, since every cache has a
   limit. The collector ran for 1 to 2 % of the time, and nothing ran out of
   memory.
-- **Pages from the merged view are slower.** With one reader, a page that
+- **Pages from the merged view were slower.** With one reader, a page that
   wasn't cached took 17 ms from the release and 45 ms from the merged view
   (the median of 300 synsets, in both orders). With four readers, 3100
   pages took 43 seconds from the release and 174 from the merged view. The
@@ -641,8 +641,23 @@ the heap that is still in use after a collection:
   1500 synsets through inference took 1.6 seconds on the release and 7.5 on
   the merged view, and 20 against 45 ms without inference. Only editors
   read the merged view in this step, and the editing site of today has the
-  same speed. It is worth a look in Theophrastus before the public site
-  gets editors.
+  same speed.
+- **The cause was the union graph of the buffered db.** It searched each of
+  the eight named graphs in turn, where the database's own union graph makes
+  one search, and inference makes many searches for one page. Two commits of
+  Theophrastus changed that, and DanNet names the second one in `deps.edn`.
+  Commit `dbcf87c` made the union graph of a buffered db read the union
+  graph of the db underneath, leave out what the buffers have deleted and
+  add what they have added. Commit `fd9865e` made it read the buffers in
+  Java loops, because the sequences that it built for every search took
+  longer than the search. On the local site the union graph has the same
+  triples as the named graphs for 623 patterns.
+- **Pages from the merged view now take about a quarter longer.** On the
+  development JVM, which has more memory than the public site, a page takes
+  12 ms from the release and 15 ms from the merged view for one reader, and
+  the 3100 pages take 35 and 43 seconds with four readers (11 December
+  2026). After the first commit alone they took 20 ms and 56 seconds. What
+  is left is a look at each of the eight buffers for every search.
 - **What the measurement doesn't cover.** It ran the code from source on
   Java 26 and a computer with 48 GB of memory, where the public site runs a
   jar on Java 21. The memory outside the heap, which the database's files
@@ -888,6 +903,6 @@ site builds these structures in memory and leaves the folder alone.
 | Does the merged file become a map that names its files? | Yes, built on 9 December 2026. A plain change file is no longer a merged file. |
 | Where does the merged file get the name of its release? | From the newest folder in `released/`, built on 9 December 2026, with a folder for 2 October 2026. Moving the files at a release changes the name too, so it can't be forgotten. |
 | What sets off a new layer? | The site reads the merged file once a minute, built on 9 December 2026. No webhook (wrong turn 17). |
-| Do two views fit in the memory of the public site? | Yes, measured on 10 December 2026 (see step 3): about 650 MB of the 1500 MB heap, and about 800 MB during a reload. Pages from the merged view are two to four times slower. |
+| Do two views fit in the memory of the public site? | Yes, measured on 10 December 2026 (see step 3): about 650 MB of the 1500 MB heap, and about 800 MB during a reload. Pages from the merged view were two to four times slower, and take about a quarter longer than the release since two changes in Theophrastus. |
 | What about release code that isn't a change file? | Leave it out of the layer, say so in the editor's line about what it works from, and prefer change files for anything an editor should see. |
 | When does the public site get the check route? | Not part of this plan. It needs this branch on `master`. |
