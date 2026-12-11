@@ -53,6 +53,10 @@ to match exactly once in the `dn:` graph, or the change fails. So a triple
 that you retract has to be there. A change that the data has moved away from
 fails, and doesn't do something else in its place.
 
+An entry that you add a triple to has to be there as well, e.g.
+`:dn/synset-3047`, unless the change makes the entry (see "New entries"). A
+change to an entry that was removed in the meantime then fails too.
+
 A change that fails stops its whole file: the build stops, and the check says
 which change it was.
 

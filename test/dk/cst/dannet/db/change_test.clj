@@ -52,6 +52,20 @@ dn:word-2 ontolex:canonicalForm [ ontolex:writtenRep \"kat\"@da ] ,
                 :add   #{[:dn/word-1 :ontolex/sense :dn/sense-1]}})))
     (is (= 0 (matches {:where [[:dn/word-2 :rdf/type :ontolex/Word]]
                        :add   #{[:dn/word-2 :ontolex/sense :dn/sense-2]}}))))
+  (testing "a triple can't be added to an entry that the data doesn't have"
+    (is (= 0 (matches {:add #{[:dn/word-3 :rdfs/label "ko"]}}))
+        "e.g. one that was removed since the change was made")
+    (is (= 0 (matches {:where [[:dn/word-1 :rdf/type :ontolex/Word]]
+                       :add   #{[:dn/word-1 :ontolex/sense :dn/sense-1]
+                                [:dn/sense-1 :rdfs/label "hund_§1"]}}))
+        "also when the rest of the change matches")
+    (is (nil? (matches {:add #{[:dn/word-3 :rdf/type :ontolex/Word]
+                               [:dn/word-3 :rdfs/label "ko"]}}))
+        "unless the change makes the entry")
+    (is (nil? (matches {:add #{[:dn/word-2 :rdfs/label "kat"]}}))
+        "an entry without a type is still an entry of the data")
+    (is (nil? (matches {:add #{[:ex/word-3 :rdfs/label "ko"]}}))
+        "and only the entries of DanNet are looked up"))
   (testing "a new entry can't have an ID that the data has"
     (is (= [:dn/word-2]
            (try
@@ -366,9 +380,9 @@ dn:sense-1 a ontolex:LexicalSense ;
         (is (empty? (theo/triples db '[_ :dns/inheritedRelation _])))
         (is (empty? (theo/triples db '[_ :owl/sourceIndividual _]))
             "also one that nothing holds")
-        (is (= {:add #{[:dn/synset-9 :wn/hypernym :dn/synset-8]}}
+        (is (= {:add #{[:dn/synset-2 :wn/hypernym :dn/synset-8]}}
                (db.change/apply-change!
-                 db {:add         #{[:dn/synset-9 :wn/hypernym :dn/synset-8]}
+                 db {:add         #{[:dn/synset-2 :wn/hypernym :dn/synset-8]}
                      :unreference #{:dn/synset-7}}))
             "a resource that nothing refers to is no problem")))))
 
@@ -377,7 +391,8 @@ dn:sense-1 a ontolex:LexicalSense ;
         triples (set (for [n (range 450)]
                        [:dn/synset-1 :wn/hypernym
                         (keyword "dn" (str "synset-" (+ 2 n)))]))]
-    (db.change/apply-change! db {:add triples})
+    (db.change/apply-change!
+      db {:add (conj triples [:dn/synset-1 :rdf/type :ontolex/LexicalConcept])})
     (is (= {:retract triples}
            (db.change/resolve-change db {:retract triples}))
         "the triples of a large removal are looked up in parts")

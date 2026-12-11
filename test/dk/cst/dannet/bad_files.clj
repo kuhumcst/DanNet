@@ -8,7 +8,7 @@
 
   The files are in test/change-files, in a folder for each kind and named
   after what they are, so you can also load them in the editor by hand. The
-  folder real-data has two more for that, which fit the data of DanNet. A
+  folder real-data has more for that, which name entries of DanNet. A
   text that is too large to keep as a file is made here."
   (:require [clojure.java.io :as io]))
 

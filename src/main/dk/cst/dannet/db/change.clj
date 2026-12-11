@@ -167,6 +167,16 @@
                           patterns)]
     (vals (group-by #(root parents (first (variables %))) patterns))))
 
+(defn- missing-entries
+  "The entries of DanNet that the `change` adds a triple to, but that `db`
+  doesn't have and the change doesn't make."
+  [db {:keys [add] :as change}]
+  (->> (map first add)
+       (filter #(and (keyword? %) (= "dn" (namespace %))))
+       (remove (change/made change))
+       (distinct)
+       (remove #(seq (theo/triples db [% '_ '_])))))
+
 (defn bindings
   "What the ?variables and the new blank nodes of the `change` stand for in
   `db`, as a map. The patterns of its :where and :retract together have to
@@ -175,6 +185,8 @@
 
   Throws when the change has problems (see change/problems), doesn't match
   exactly once, or makes an entry that `db` already has (see change/made).
+  It doesn't match either when it adds a triple to an entry of DanNet that
+  `db` doesn't have, e.g. one that was removed since the change was made.
   The patterns are looked up in parts that share no ?variable, since Jena
   nests an iterator for each pattern of a query, and the thousands of a
   removal overflow the stack."
@@ -195,7 +207,10 @@
         parts     (concat (partition-all 200 (filter plain? patterns))
                           (joined (remove plain? patterns)))
         solutions (map #(theo/q db (where-query % prefixes)) parts)
-        n         (reduce * (map count solutions))]
+        ;; a triple that the change adds builds on the entry that it is about
+        n         (if (seq (missing-entries db change))
+                    0
+                    (reduce * (map count solutions)))]
     (if (= 1 n)
       (apply merge (fresh-nodes change) (map first solutions))
       (throw (ex-info (if (zero? n)
