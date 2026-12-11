@@ -507,17 +507,25 @@ still in use, a response generated from them would get the new number."}
     (alter-var-root v (constantly (build))))
   (swap! generation inc))
 
-(defn- forget!
-  "Drop what the site has cached from the db map `site`: whole pages,
-  ancestries, labels and the results of SPARQL queries. Each is kept by the
-  db that it was read from, so it would keep a replaced db in memory."
-  [site]
-  (let [dbs (vals site)]
-    (doseq [f    [q/expanded-entity q/hypernym-ancestry search/label-lookup]
-            args (keys (memo/snapshot f))
-            :when (some #(identical? % (first args)) dbs)]
-      (memo/memo-clear! f args)))
-  (sparql/forget! site))
+(defn forget-replaced!
+  "Drop the pages, ancestries and labels that the site has cached from a view
+  that it no longer shows.
+
+  The key of a cache entry contains the graph that the entry was read from,
+  so the entry keeps the data of its view in memory. Dropping the entries at
+  a reload isn't enough. A request uses the same view from start to finish,
+  so one that finishes after the reload adds an entry for the replaced view
+  again. That's why watch-merged! also calls this at every check of the
+  merged file."
+  []
+  ;; Do nothing for a site without a merged view: its `db` may not be built
+  ;; yet, and a deref here would start the build.
+  (when-some [merged @merged-view]
+    (let [shown (mapcat vals [@db @(:db merged)])]
+      (doseq [f    [q/expanded-entity q/hypernym-ancestry search/label-lookup]
+              args (keys (memo/snapshot f))
+              :when (not-any? #(identical? % (first args)) shown)]
+        (memo/memo-clear! f args)))))
 
 (defn reset-db!
   "Replace the db delay so the next deref rebuilds, with `refetch?` controlling
@@ -555,7 +563,8 @@ still in use, a response generated from them would get the new number."}
                                          " merged changes were made")
                                     {})))
                   (first (reset-vals! merged-view view)))]
-    (some-> old :db deref forget!)
+    (some-> old :db deref sparql/forget!)
+    (forget-replaced!)
     (swap! generation inc)
     (tel/log! {:level :info
                :id    :dannet.graph/merged-reloaded
@@ -628,19 +637,25 @@ or nil when it could (see take-in-merged!)."}
   its changes in edit mode when they change (see take-in-merged!). This
   replaces an earlier watch.
 
-  The first check makes the merged view of a site that has just started. A
-  site without a merged file isn't watched, and neither is one that
-  produces a release, since that build writes the merged changes to the
-  database."
+  The first check makes the merged view of a site that has just started.
+  Every check also drops the cache entries of views that were replaced (see
+  forget-replaced!). A site without a merged file isn't watched, and
+  neither is one that produces a release, since that build writes the
+  merged changes to the database."
   []
   (unwatch-merged!)
   (when-let [file (and release/between-releases? (:changes @dannet-opts))]
-    (let [check   #(try
-                     (reset! merged-problem
-                             (take-in-merged! file @merged-problem))
-                     ;; a task that throws is never run again
-                     (catch Throwable e
-                       (tel/error! {:id :dannet.graph/merged-watch-error} e)))
+    (let [;; The executor stops running a task that throws. Each step has
+          ;; its own catch, so a failing clean-up doesn't skip the file check.
+          attempt (fn [step]
+                    (try
+                      (step)
+                      (catch Throwable e
+                        (tel/error! {:id :dannet.graph/merged-watch-error} e))))
+          check   (fn []
+                    (attempt forget-replaced!)
+                    (attempt #(reset! merged-problem
+                                      (take-in-merged! file @merged-problem))))
           factory (reify ThreadFactory
                     (newThread [_ runnable]
                       (doto (Thread. runnable "merged-watch")

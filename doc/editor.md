@@ -233,6 +233,12 @@ release, the site is left unchanged, a warning is logged once, and the next
 check tries again. A site that can't use its merged file when it starts
 shows the release in edit mode too, and the changes page says why.
 
+A request uses the same view from start to finish. If the site replaces the
+view in the meantime, the request still adds its page to the cache. That
+entry would keep the old view in memory, so at each check the site also
+drops the cache entries of views that it no longer shows (see
+`forget-replaced!`).
+
 Browsers can cache pages and SPARQL results for a day. In edit mode these
 are sent with `no-cache` instead (see `cache-control` in
 [web.response](/src/main/dk/cst/dannet/web/response.clj)), so the browser

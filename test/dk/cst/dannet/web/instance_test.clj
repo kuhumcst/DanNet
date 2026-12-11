@@ -148,6 +148,21 @@ dn:word-1 a ontolex:Word ;
   [{:keys [db] :as view}]
   (str (last (first (theo/triples (:dn @db) '[_ :ontolex/writtenRep _])))))
 
+(defn- cached
+  "The keys in the page cache for the inference graph of the `db` map."
+  [db]
+  (filter #(identical? (:inference db) (first %))
+          (keys (memo/snapshot q/expanded-entity))))
+
+(defn- soon?
+  "Does `pred` return true within five seconds?"
+  [pred]
+  (loop [tries 50]
+    (cond
+      (pred) true
+      (zero? tries) false
+      :else (do (Thread/sleep 100) (recur (dec tries))))))
+
 (deftest views-of-a-site
   (with-site
     (fn []
@@ -164,10 +179,7 @@ dn:word-1 a ontolex:Word ;
 (deftest reloading-merged-changes
   (let [one    (merged (respell "hund" "hunde"))
         two    (merged (respell "hund" "hunde") (respell "hunde" "hunden"))
-        shown  #(spelling (instance/editor-view))
-        cached (fn [db]
-                 (filter #(identical? (:inference db) (first %))
-                         (keys (memo/snapshot q/expanded-entity))))]
+        shown  #(spelling (instance/editor-view))]
     (with-site
       (fn []
         (instance/reload-merged! one)
@@ -192,7 +204,14 @@ dn:word-1 a ontolex:Word ;
           (is (empty? (cached old))
               "a page that was read from the replaced view is forgotten")
           (is (seq (cached release))
-              "and a page of the release is kept"))
+              "and a page of the release is kept")
+          (testing "a request that started before the reload and finishes after"
+            (q/expanded-entity (:inference old) :dn/word-1)
+            (is (seq (cached old))
+                "adds a page for the replaced view to the cache again")
+            (instance/forget-replaced!)
+            (is (empty? (cached old)) "forget-replaced! drops that page")
+            (is (seq (cached release)) "and keeps the pages of the release")))
         (is (= "hund" (spelling (instance/release-view)))
             "the release is as it was")
         (testing "changes that can't be shown leave the site as it is"
@@ -356,6 +375,18 @@ dn:word-1 a ontolex:Word ;
         (deref started 5000 nil)
         (instance/unwatch-merged!)
         (is @finished "an interrupt would have ended its sleep"))))
+  (testing "a failing clean-up doesn't stop the check of the file"
+    (let [checked (promise)]
+      (with-redefs [instance/dannet-opts      (atom {:changes "merged.edn"})
+                    instance/forget-replaced! #(throw (ex-info "broken" {}))
+                    instance/take-in-merged!  (fn [_ _]
+                                                (deliver checked true)
+                                                nil)]
+        (try
+          (instance/watch-merged!)
+          (is (deref checked 5000 false))
+          (finally
+            (instance/unwatch-merged!))))))
   (testing "the first check is made right away"
     (let [file (File/createTempFile "merged" ".edn")]
       (spit file (repository/merged-text (merged (respell "hund" "hunde"))))
@@ -365,12 +396,15 @@ dn:word-1 a ontolex:Word ;
             (swap! instance/dannet-opts assoc :changes (str file))
             (with-redefs [release/between-releases? true]
               (instance/watch-merged!)
-              (is (loop [tries 50]
-                    (cond
-                      (= "hunde" (spelling (instance/editor-view))) true
-                      (zero? tries) false
-                      :else (do (Thread/sleep 100) (recur (dec tries)))))
-                  "so a site that has just started gets its merged view"))))
+              (is (soon? #(= "hunde" (spelling (instance/editor-view))))
+                  "so a site that has just started gets its merged view")
+              (testing "and every check drops the pages of a replaced view"
+                (let [replaced @(:db (instance/editor-view))]
+                  (instance/reload-merged! (repository/read-merged file))
+                  ;; a request that started before the reload finishes after
+                  (q/expanded-entity (:inference replaced) :dn/word-1)
+                  (instance/watch-merged!)
+                  (is (soon? #(empty? (cached replaced)))))))))
         (finally
           (instance/unwatch-merged!)
           (io/delete-file file true))))))
