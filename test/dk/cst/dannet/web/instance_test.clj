@@ -258,6 +258,8 @@ dn:word-1 a ontolex:Word ;
           (let [before (instance/editor-view)]
             (doseq [[what text]
                     {"a text that isn't a merged file" "[]"
+                     "a file with a key from a newer version of DanNet"
+                     (str "{:format 2 " (subs (repository/merged-text two) 1))
                      "changes for another release"
                      (repository/merged-text (assoc two :release "2000-06-01"))
                      "a change that the release doesn't fit"

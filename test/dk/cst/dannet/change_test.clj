@@ -1,7 +1,8 @@
 (ns dk.cst.dannet.change-test
   (:require [clojure.test :refer [deftest is testing]]
             [dk.cst.dannet.bad-files :as bad]
-            [dk.cst.dannet.change :as change]))
+            [dk.cst.dannet.change :as change])
+  (:import [clojure.lang ExceptionInfo]))
 
 (def ^:private hund #rdf/langstring ["hund" "da"])
 (def ^:private hunde #rdf/langstring ["hunde" "da"])
@@ -472,4 +473,21 @@
     (is (= {:base [] :changes [{:add #{[:dn/word-1 :rdfs/label "x"]}}]}
            (change/read-file
              "{:base [] :changes [{:add #{[:dn/word-1 :rdfs/label \"x\"]}}]}"))
-        "a file can be a map of its changes and the base that they follow")))
+        "a file can be a map of its changes and the base that they follow")
+    (testing "a file from a newer version of DanNet is never read in part"
+      (is (thrown-with-msg?
+            ExceptionInfo #"The file has a key .* doesn't know: :format"
+            (change/read-file (bad/newer "a-file-with-a-key-that-is-new.edn")))
+          "a key of the file that this version doesn't know")
+      (is (= [{:problem :unknown-key :key :rename}]
+             (problems (bad/newer "a-change-with-a-key-that-is-new.edn")))
+          "and such a key of a change is a problem of the change"))))
+
+(deftest known-keys
+  (is (nil? (change/assert-known "The file" {:changes []} [:changes :base])))
+  (is (thrown-with-msg?
+        ExceptionInfo #"^A change has a key .* doesn't know: :rename, \"x\"$"
+        (change/assert-known "A change"
+                             {:add #{} :rename {} "x" 1}
+                             change/change-keys))
+      "the message says what has the keys and names each of them"))

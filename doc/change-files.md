@@ -117,6 +117,8 @@ A file can come from anyone, so nothing that reads one trusts it:
   `not-a-predicate` for a keyword whose prefix DanNet doesn't have (see
   `problems` in change).
 - The check and the editor take a file of up to 1 MB.
+- A key that this version of DanNet doesn't know is refused, and never
+  skipped (see "When the format changes").
 
 The check, the editor and the build each say what is wrong in a line, and
 make none of the changes of the file.
@@ -149,6 +151,33 @@ A site with the editor and the build of a release read this file (see
 `read-merged` in
 [change.repository](/src/main/dk/cst/dannet/change/repository.clj)). A plain
 change file isn't a merged file.
+
+## When the format changes
+
+Several copies of DanNet's code read and write these files: the site that
+saves a file, the jobs of the changes repository, the site that checks a
+file, and whatever reads `merged.edn`. They aren't always the same version.
+So each of them refuses what it doesn't know:
+
+- A change with a key that isn't one of the four is refused, by the check
+  and by the jobs of the changes repository. A job would otherwise write the
+  change to `merged.edn` without the key.
+- The request of a check can be a map of `:changes` and a `:base` (see
+  [the editor](/doc/editor.md)). Another key in it is refused, and so is a
+  key in a merged file that isn't one of the three above.
+
+The message names the key (see `assert-known` in change). A file from a
+newer version then stops where it is read, and the fix is to update the
+copy of the code that is behind.
+
+Three rules keep the files readable while the code changes:
+
+- **A format only grows.** A new version of the code adds a key.
+- **A new meaning gets a new key.** What a key means never changes, since
+  the files of a release are written over months and read together.
+- **A key is only removed right after a release,** when no merged change
+  has it any more. The files in `released/` are only read for their IDs,
+  whose form (`dn:synset-e12`) stays the same for good.
 
 ## The code
 

@@ -38,6 +38,12 @@
                        (apply str (repeat 100000 "x"))
                        "\"]}}]")))
 
+(def newer
+  "Texts of change files from a newer version of DanNet: the file or one of
+  its changes has a key that this version doesn't know. No reader may skip
+  such a key, and no writer may leave it out."
+  (texts "newer"))
+
 (def not-merged-files
   "Texts that aren't merged files, with a name for each, which a site and
   the build of a release refuse (see

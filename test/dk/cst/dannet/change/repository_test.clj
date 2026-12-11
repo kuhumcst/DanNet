@@ -50,8 +50,11 @@
         (spit file (repository/merged-text merged))
         (is (= merged (repository/read-merged file))
             "its text reads back as the same map")
-        (is (= (:changes merged) (repository/file-changes file))
-            "and is a change file of all the changes")
+        (spit file (str "{:format 2 " (subs (slurp file) 1)))
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo
+                              #"merged has a key .* doesn't know: :format"
+                              (repository/read-merged file))
+            "a file with a key from a newer version of DanNet is refused")
         (is (= ["a.0" "a.1" "b.0"] (repository/places merged))
             "each change is named after its file and its place there")))))
 
@@ -178,7 +181,8 @@
               "the site is asked about the file on top of the others, and
               again when it is busy")
           (is (= 2 (count @asked)))
-          (is (= ["The file isn't a change file."]
+          (is (= [(str (io/file dir "elsewhere" "2026-12-08T0915-bad.edn")
+                       " isn't a change file")]
                  (:problems (repository/proposal
                               dir (io/file dir "elsewhere"
                                            "2026-12-08T0915-bad.edn")
@@ -212,7 +216,7 @@
       (doseq [[what text] bad/not-change-files]
         (with-dir {file text}
           (fn [dir]
-            (is (= ["The file isn't a change file."]
+            (is (= [(str (io/file dir file) " isn't a change file")]
                    (:problems (repository/proposal dir (io/file dir file)
                                                    "a site")))
                 what)
@@ -220,6 +224,22 @@
                                   #"new\.edn isn't a change file"
                                   (repository/merged dir "2000-01-01"))
                 "a build says which file it can't read"))))
+      (doseq [[what text] bad/newer]
+        (with-dir {(str "changes/" file) text}
+          (fn [dir]
+            (let [changes (io/file dir "changes")
+                  newer   #"new\.edn: .* has a key .* doesn't know: :"]
+              (is (re-find newer
+                           (first (:problems (repository/proposal
+                                               changes (io/file changes file)
+                                               "a site"))))
+                  what)
+              (is (thrown-with-msg? clojure.lang.ExceptionInfo newer
+                                    (repository/merged changes "2000-01-01"))
+                  "the merged file isn't written without the key")
+              (is (thrown-with-msg? clojure.lang.ExceptionInfo newer
+                                    (repository/accept-files!
+                                      changes (io/file dir "released"))))))))
       (is (zero? @asked) "the site isn't asked about them")
       (with-dir {}
         (fn [dir]

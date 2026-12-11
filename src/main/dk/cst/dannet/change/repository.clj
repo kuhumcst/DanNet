@@ -16,7 +16,8 @@
             [clojure.string :as str]
             [dk.cst.dannet.change :as change]
             [dk.cst.dannet.prefix :as prefix])
-  (:import [java.io File]
+  (:import [clojure.lang ExceptionInfo]
+           [java.io File]
            [java.net URI]
            [java.time Duration]
            [java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers
@@ -30,10 +31,19 @@
        sort))
 
 (defn file-changes
-  "The changes of the change `file`. Throws when it isn't a change file,
-  with a message that names the file."
+  "The changes of the change `file`. Throws when it isn't a change file, or
+  when it or one of its changes has a key that this version of DanNet
+  doesn't know (see change/assert-known), with a message that names the
+  file.
+
+  A job would write such a change without the key (see change/file-text)."
   [file]
-  (or (:changes (change/read-file (slurp file)))
+  (or (try
+        (let [changes (:changes (change/read-file (slurp file)))]
+          (run! #(change/assert-known "A change" % change/change-keys) changes)
+          changes)
+        (catch ExceptionInfo e
+          (throw (ex-info (str file ": " (ex-message e)) {:file file}))))
       (throw (ex-info (str file " isn't a change file") {:file file}))))
 
 (defn merged
@@ -54,7 +64,7 @@
 
 (defn merged-text
   "The `merged` map as the EDN text of a merged file, with each file and
-  each change on lines of its own. The text is a change file too."
+  each change on lines of its own."
   [{:keys [release files changes] :as merged}]
   (str "{:release " (pr-str release) "\n"
        " :files   [" (str/join "\n           " (map pr-str files)) "]\n"
@@ -64,17 +74,24 @@
 
 (defn read-merged
   "The merged `file` as the map that merged makes. Throws when it isn't a
-  merged file, with a message that names the file: a text that isn't a
-  change file, one without its :release or its :files, or one whose files
-  have another number of changes than it holds."
+  merged file, with a message that names the file: a text that isn't a map
+  of changes, one without its :release or its :files, or one whose files
+  have another number of changes than it holds.
+
+  Throws too when the map has another key (see change/assert-known)."
   [file]
   (let [{:keys [release files changes] :as merged}
-        (change/read-file (slurp file))]
-    (if (and (string? release)
+        (change/try-read (slurp file))]
+    (if (and (map? merged)
+             (string? release)
              (vector? files)
              (every? #(and (string? (:name %)) (nat-int? (:changes %))) files)
+             (vector? changes)
+             (every? map? changes)
              (= (count changes) (reduce + (map :changes files))))
-      (select-keys merged [:release :files :changes])
+      (do
+        (change/assert-known (str file) merged [:release :files :changes])
+        merged)
       (throw (ex-info (str file " isn't a merged file: it has to name its"
                            " :release and its :files, with the number of"
                            " :changes of each")
@@ -226,16 +243,20 @@
   (let [others  (remove #(= (.getName ^File %) (.getName (io/file file)))
                         (change-files dir))
         base    (into [] (mapcat file-changes) others)
-        ;; a file that isn't there is no change file either
-        changes (try
-                  (file-changes file)
-                  (catch Exception _))
-        answer  (when changes
+        ;; The file is read with the code of this job before the site is
+        ;; asked. A file that isn't there is no change file either.
+        read    (try
+                  {:changes (file-changes file)}
+                  (catch ExceptionInfo e
+                    {:problem (ex-message e)})
+                  (catch Exception _
+                    {:problem "The file isn't a change file."}))
+        answer  (when-some [changes (:changes read)]
                   (ask url base changes))]
     {:problems (concat (name-problems dir file)
                        (if answer
                          (check-problems answer)
-                         ["The file isn't a change file."]))
+                         [(:problem read)]))
      :warnings (result-texts (:results answer) :sh/Warning)}))
 
 (defn job

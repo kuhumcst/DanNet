@@ -39,6 +39,13 @@
         "bytes that aren't UTF-8")
     (is (= {:error "Not a change file"} (edit/limited {} file))
         "a request without a body")
+    (is (= (str "The file has a key that this version of DanNet doesn't know: "
+                ":release")
+           (:error (edit/limited
+                     (request (.getBytes (pr-str {:release "2000-01-01"
+                                                  :changes [change]})))
+                     file)))
+        "a key of a newer version of DanNet is refused and not skipped")
     (is (= {:error "It matches 0 times" :change change}
            (throw! (ex-info "It matches 0 times" {:change change})))
         "a change that can't be made")

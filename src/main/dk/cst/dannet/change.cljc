@@ -86,6 +86,23 @@
         (comp (filter triple-form?) cat (filter term/blank-node?))
         add))
 
+(def change-keys
+  "The keys that a change can have, in the order that a change file has
+  them."
+  [:where :retract :add :unreference])
+
+(defn assert-known
+  "Throw when the map `m`, which the message calls `what`, has a key that
+  isn't in `known`.
+
+  Such a key comes from a newer version of DanNet. A reader that skipped it
+  would lose what it says, and so would a writer that left it out."
+  [what m known]
+  (when-some [unknown (seq (remove (set known) (keys m)))]
+    (throw (ex-info (str what " has a key that this version of DanNet doesn't"
+                         " know: " (str/join ", " (map pr-str unknown)))
+                    {:keys unknown}))))
+
 (defn- well-formed-problems
   "The problems of the `change`, a map whose keys hold collections (see
   problems)."
@@ -99,9 +116,8 @@
         bound    (into #{} (comp cat (filter variable?)) patterns)]
     (into []
           cat
-          [(for [k (keys change)
-                 :when (not (contains? #{:where :retract :add :unreference}
-                                       k))]
+          [(for [k     (keys change)
+                 :when (not (some #{k} change-keys))]
              {:problem :unknown-key :key k})
            (when (and (empty? retract) (empty? add) (empty? unreference))
              [{:problem :nothing-to-change}])
@@ -150,7 +166,7 @@
   [change]
   (if-not (map? change)
     [{:problem :not-a-change}]
-    (let [scalar (for [k     [:where :retract :add :unreference]
+    (let [scalar (for [k     change-keys
                        :when (and (some? (get change k))
                                   (not (coll? (get change k))))]
                    k)]
@@ -351,7 +367,10 @@
 (defn read-file
   "The EDN `text` of a change file as a map of its :changes and its :base,
   the changes that are made first, which only a text that is such a map
-  has. Nil when the text isn't a change file (see try-read)."
+  has. Nil when the text isn't a change file (see try-read).
+
+  Throws when the map has another key, with a message that names the key
+  (see assert-known)."
   [text]
   (let [body     (try-read text)
         changes? #(and (vector? %) (every? map? %))
@@ -359,6 +378,7 @@
                                           body
                                           {:changes body})]
     (when (and (changes? changes) (or (nil? base) (changes? base)))
+      (assert-known "The file" file [:changes :base])
       file)))
 
 (defn- triples-text
@@ -374,8 +394,7 @@
   "The `change` as EDN text, with each of its keys on a line of its own and
   their values in a column."
   [change]
-  (let [ks    (filter #(contains? change %)
-                      [:where :retract :add :unreference])
+  (let [ks    (filter #(contains? change %) change-keys)
         width (apply max 0 (map #(count (str %)) ks))
         pad   #(apply str % (repeat (- width (count (str %))) " "))]
     (str "{"
