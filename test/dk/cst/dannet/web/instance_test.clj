@@ -222,7 +222,34 @@ dn:word-1 a ontolex:Word ;
             (is (= "hunden" (shown)))))
         (testing "a map with fewer changes takes the others away again"
           (instance/reload-merged! (merged))
-          (is (= "hund" (shown))))))))
+          (is (= "hund" (shown))))
+        (testing "a view of a database that the site has left isn't shown"
+          (let [before  (instance/editor-view)
+                index   @#'instance/->search-index
+                ;; as reset-db! does while the view is being built
+                replace (fn [db]
+                          (alter-var-root #'instance/db
+                                          (constantly (delay (release-db))))
+                          (index db))]
+            (with-redefs-fn {#'instance/->search-index replace}
+              #(is (thrown-with-msg? ExceptionInfo #"database was replaced"
+                                     (instance/reload-merged! one))))
+            (is (identical? before (instance/editor-view)))))))))
+
+(deftest awaiting-the-merged-file
+  (let [awaiting? (fn [watch view problem]
+                    (with-redefs [instance/merged-watch   (atom watch)
+                                  instance/merged-view    (atom view)
+                                  instance/merged-problem (atom problem)]
+                      (instance/awaiting-merged?)))]
+    (is (awaiting? :a-watch nil nil)
+        "a site that watches a merged file and hasn't taken it in yet")
+    (is (not (awaiting? :a-watch {:db (delay {})} nil))
+        "but not once it has its merged view")
+    (is (not (awaiting? :a-watch nil "It is for another release"))
+        "nor when it couldn't use the file, and so shows the release")
+    (is (not (awaiting? nil nil nil))
+        "nor a site that watches no merged file")))
 
 (deftest taking-in-a-merged-file
   (let [one      (merged (respell "hund" "hunde"))

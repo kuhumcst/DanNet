@@ -194,15 +194,42 @@
              (.catch #(when-not (= "AbortError" (.-name %))
                         (throw %))))))
 
+     ;; The requests that store a cookie, by its key. They aren't in `fetches`,
+     ;; which a navigation aborts: the session would then show a cookie that
+     ;; the browser never got.
+     (defonce cookie-requests
+       (atom {}))
+
      (defn update-cookie!
        "Apply `f` to cookie at key `k`, storing the result in the session.
-       Returns a promise that resolves when the server has the cookie too."
+       Returns a promise of the server's response, which sets the cookie in
+       the browser, or of nil when a later update of the cookie took its
+       place.
+
+       If the request fails, the session gets its old value back and the
+       promise is rejected."
        [k f]
-       (let [url "/cookies"
-             v   (get (swap! session update k f) k)]
-         (.then (fetch! url {:method :put
-                             :body   {k v}})
-                #(clear-current-fetch url))))
+       (let [old        (get @session k)
+             v          (get (swap! session update k f) k)
+             controller (new js/AbortController)]
+         (some-> (get @cookie-requests k) (.abort))
+         (swap! cookie-requests assoc k controller)
+         (-> (fetch/request "/cookies"
+                            {:method              :put
+                             :body                {k v}
+                             :transit-json-reader transit-reader
+                             :signal              (.-signal controller)})
+             (.then (fn [{:keys [status] :as response}]
+                      (when-not (<= 200 status 299)
+                        (throw (ex-info "The cookie wasn't stored"
+                                        {:status status})))
+                      response))
+             (.catch (fn [e]
+                       (when-not (= "AbortError" (.-name e))
+                         ;; unless a later update has changed it since
+                         (swap! session
+                                #(cond-> % (= v (get % k)) (assoc k old)))
+                         (throw e)))))))
 
      (defn reload-page!
        "Fetch the page at the current address again and show it in place of

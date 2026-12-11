@@ -78,12 +78,12 @@
   of changes, one without its :release or its :files, or one whose files
   have another number of changes than it holds.
 
-  Throws too when the map has another key (see change/assert-known)."
+  Throws too when the map or one of its :files has another key (see
+  change/assert-known)."
   [file]
-  (let [{:keys [release files changes] :as merged}
-        (change/try-read (slurp file))]
-    (if (and (map? merged)
-             (string? release)
+  (let [merged (change/try-read (slurp file))
+        {:keys [release files changes]} (when (map? merged) merged)]
+    (if (and (string? release)
              (vector? files)
              (every? #(and (string? (:name %)) (nat-int? (:changes %))) files)
              (vector? changes)
@@ -91,6 +91,7 @@
              (= (count changes) (reduce + (map :changes files))))
       (do
         (change/assert-known (str file) merged [:release :files :changes])
+        (run! #(change/assert-known (str file) % [:name :changes]) files)
         merged)
       (throw (ex-info (str file " isn't a merged file: it has to name its"
                            " :release and its :files, with the number of"

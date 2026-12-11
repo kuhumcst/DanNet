@@ -527,14 +527,17 @@ still in use, a response generated from them would get the new number."}
   The merged view is dropped, since it reads the db that is replaced. The
   next check of the merged file makes it again (see watch-merged!)."
   [refetch?]
-  (alter-var-root #'db (constantly (delay (build-db! refetch?))))
-  (reset! merged-view nil)
+  ;; not while a reload puts its view in place (see reload-merged!)
+  (locking merged-view
+    (alter-var-root #'db (constantly (delay (build-db! refetch?))))
+    (reset! merged-view nil))
   (reset-derived!))
 
 (defn reload-merged!
   "Make the merged view of the running site again with the changes of the
   `merged` map (see with-merged and editor-view). Throws when they can't be
-  shown, and the site then stays as it is.
+  shown, or when reset-db! replaced the database meanwhile, and the site
+  then stays as it is.
 
   The view of the release is left alone, and so is what the site has cached
   from it. Everything that the new view keeps from its data is built before
@@ -542,11 +545,16 @@ still in use, a response generated from them would get the new number."}
   memory meanwhile. The entity cache of the new view is warmed up at the
   end (see warm-entity-cache!)."
   [merged]
-  (let [site (with-merged @db (:schema-uris @dannet-opts) merged)
-        view (->view (doto (delay site) deref))
-        old  @merged-view]
-    (run! deref (filter delay? (vals view)))
-    (reset! merged-view view)
+  (let [release db
+        site    (with-merged @release (:schema-uris @dannet-opts) merged)
+        view    (->view (doto (delay site) deref))
+        _       (run! deref (filter delay? (vals view)))
+        old     (locking merged-view
+                  (when-not (identical? release db)
+                    (throw (ex-info (str "The database was replaced while the"
+                                         " merged changes were made")
+                                    {})))
+                  (first (reset-vals! merged-view view)))]
     (some-> old :db deref forget!)
     (swap! generation inc)
     (tel/log! {:level :info
@@ -595,6 +603,15 @@ nil when nothing does (see watch-merged!)."}
 or nil when it could (see take-in-merged!)."}
   merged-problem
   (atom nil))
+
+(defn awaiting-merged?
+  "Whether the site watches a merged file that it hasn't taken in yet, as
+  in the first seconds after its start. The view of an editor is the
+  release until then, without the merged changes that it is about to get."
+  []
+  (and (some? @merged-watch)
+       (nil? @merged-view)
+       (nil? @merged-problem)))
 
 (defn unwatch-merged!
   "Stop checking the merged file of the site."

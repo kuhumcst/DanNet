@@ -163,8 +163,9 @@ So each of them refuses what it doesn't know:
   and by the jobs of the changes repository. A job would otherwise write the
   change to `merged.edn` without the key.
 - The request of a check can be a map of `:changes` and a `:base` (see
-  [the editor](/doc/editor.md)). Another key in it is refused, and so is a
-  key in a merged file that isn't one of the three above.
+  [the editor](/doc/editor.md)). Another key in it is refused. So is a key
+  in a merged file that isn't one of the three above, and a key of one of
+  its `:files` that isn't `:name` or `:changes`.
 
 The message names the key (see `assert-known` in change). A file from a
 newer version then stops where it is read, and the fix is to update the

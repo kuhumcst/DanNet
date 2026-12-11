@@ -125,7 +125,13 @@ dn:word-1 rdfs:label \"hund\" ."))
                   :changes [(relabel "hunden" "hundene")]}))
       (is (made? {:base [] :changes [(relabel "hund" "hundene")]})
           "also an empty one, which leaves the release")
-      (is (not (made? {:base [] :changes [(relabel "hunde" "hundene")]}))))))
+      (is (not (made? {:base [] :changes [(relabel "hunde" "hundene")]}))))
+    (testing "a site that hasn't taken in its merged file yet"
+      (with-redefs [instance/awaiting-merged? (constantly true)]
+        (is (= {:refused :busy} (check [(relabel "hunde" "hundene")]))
+            "refuses a check without a base, which would miss the changes")
+        (is (made? {:base [] :changes [(relabel "hund" "hundene")]})
+            "and makes one with a base")))))
 
 (deftest changes-page
   (let [content (fn [problem]

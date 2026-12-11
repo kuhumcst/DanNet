@@ -293,7 +293,8 @@
   shapes/validate-changes). The body can also be a map of the :changes and
   a :base of changes that are made first and aren't checked, e.g. the ones
   merged since the release. Without a :base, the merged changes of the site
-  are the base.
+  are the base, and the check is refused as busy until the site has them
+  (see instance/awaiting-merged?).
 
   A change can break a rule of a resource that it doesn't name, e.g. one
   that refers to a removed resource. So the labels of the first hundred
@@ -307,11 +308,13 @@
                           (fn [{:keys [base changes] :as file} deadline]
                             ;; An empty :base stays the base, so that a
                             ;; check can start from the release alone.
-                            (shapes/validate-changes
-                              dataset
-                              (or base (:changes merged))
-                              changes
-                              deadline)))
+                            (if (and (nil? base) (instance/awaiting-merged?))
+                              {:refused :busy}
+                              (shapes/validate-changes
+                                dataset
+                                (or base (:changes merged))
+                                changes
+                                deadline))))
                   about (into #{}
                               (comp (keep :focus-node)
                                     (filter keyword?)

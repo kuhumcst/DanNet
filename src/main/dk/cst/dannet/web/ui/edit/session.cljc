@@ -18,7 +18,7 @@
   release otherwise."
   []
   #?(:cljs (.then (app/update-cookie! :edit-mode not)
-                  #(app/reload-page!))))
+                  #(when % (app/reload-page!)))))
 
 (defn remember-node!
   "Keep the `place` of the blank node with the `label` in the session. A

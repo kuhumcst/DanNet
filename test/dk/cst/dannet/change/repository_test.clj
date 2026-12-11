@@ -55,6 +55,12 @@
                               #"merged has a key .* doesn't know: :format"
                               (repository/read-merged file))
             "a file with a key from a newer version of DanNet is refused")
+        (spit file (repository/merged-text
+                     (assoc-in merged [:files 0 :pull-request] 7)))
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo
+                              #"merged has a key .* doesn't know: :pull-request"
+                              (repository/read-merged file))
+            "and so is one of its files with such a key")
         (is (= ["a.0" "a.1" "b.0"] (repository/places merged))
             "each change is named after its file and its place there")))))
 

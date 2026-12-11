@@ -253,7 +253,8 @@ They are changes that are accepted already, so the check runs on the data as
 it will be. The check job of the changes repository sends every other merged
 file as the base. The editor sends none, and the server then uses the merged
 changes that its pages show. An empty base is still a base, so such a check
-runs on the release alone.
+runs on the release alone. A site that has just started hasn't read its
+merged file yet, and refuses a check without a base as busy until it has.
 
 Anyone can call the check in production, so the work on a change file has
 limits (see `limited` in web.edit). The load route has the same ones.
