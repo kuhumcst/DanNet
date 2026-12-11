@@ -1,5 +1,6 @@
 (ns dk.cst.dannet.web.resources-test
-  "Tests for the interceptors that apply to every route of the site."
+  "Tests for the interceptors that apply to every route of the site, and
+  for the view that a route reads."
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [io.pedestal.http.ring-middlewares :as middleware]
@@ -153,6 +154,33 @@
     (with-redefs [instance/generation (atom (inc @instance/generation))]
       (is (not= etag (res/etag request))
           "and so does a new generation of the site's data"))))
+
+(deftest view-of-a-request
+  (let [release {:db (delay :release)}
+        merged  {:db (delay :merged)}
+        view    (fn [editor? cookies]
+                  (with-redefs [instance/editor?      (constantly editor?)
+                                instance/release-view (constantly release)
+                                instance/editor-view  (constantly merged)]
+                    (:view ((:enter res/view-ic)
+                            {:request {:cookies cookies}}))))
+        on      {"edit-mode" {:value "true"}}]
+    (is (identical? release (view true {}))
+        "a reader gets the release")
+    (is (identical? merged (view true on))
+        "and a browser in edit mode gets the merged changes on top")
+    (is (identical? release (view false on))
+        "but not on a site without the editor")))
+
+(deftest routes-read-the-view-of-their-request
+  (let [view {:autocomplete (fn [s] [(str s "d")])
+              :synset-rels  (delay {:wn/hypernym {}})}]
+    (is (= {:autocompletions ["hund"]}
+           (:content ((:enter res/autocomplete-ic)
+                      {:request {:query-params {:s "Hun"}} :view view}))))
+    (is (= {:wn/hypernym {}}
+           (get-in ((:enter res/relations-ic) {:request {} :view view})
+                   [:content :relations])))))
 
 (deftest downloads-that-do-not-exist
   (let [schema (nth res/schema-download-route 2)

@@ -144,6 +144,9 @@
 
         ;; Extending default interceptors here.
         (http/default-interceptors)
+        ;; Each request reads one view of the data. It is picked by a cookie,
+        ;; so this comes after the cookies interceptor that is added below.
+        (update ::http/interceptors #(cons %2 %1) res/view-ic)
         ;; TODO: consider route-differentiated rate limits instead
         (cond->
           (not shared/development?) (update ::http/interceptors #(cons %2 %1) dannet-rate-limit-ic))
@@ -160,8 +163,8 @@
         (update ::http/interceptors #(cons %2 %1) trailing-slash)
         (update ::http/interceptors #(cons %2 %1) res/error-ic)
         ;; cons turned the vector into a seq, so conj prepends here too, giving
-        ;; CORS (dev), cookies, error-ic, trailing-slash, not-modified, cache
-        ;; and rate limit (prod).
+        ;; CORS (dev), cookies, error-ic, trailing-slash, not-modified, cache,
+        ;; rate limit (prod) and the view.
         (update ::http/interceptors conj middleware/cookies)
 
         ;; Make sure we can communicate with the Shadow CLJS app during dev.
@@ -211,7 +214,7 @@
   pre-warming the expanded-entity cache for the largest synsets."
   []
   (async/thread @instance/db @instance/synset-rels (instance/warm-up!)
-                (instance/warm-entity-cache!)))
+                (instance/warm-entity-cache! (instance/release-view))))
 
 (defn start []
   (init-logging!)

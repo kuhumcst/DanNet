@@ -212,20 +212,26 @@ would derive and validates every resource that the changes touch. It leaves
 out the problems that a resource already had, so you only see what your
 changes break.
 
-The check always starts from the release in the database. The pages don't:
-when the editor is turned on, they show the release with the merged changes
-applied on top. The changes are applied in memory when the database is
-loaded (see `with-merged` in
-[web.instance](/src/main/dk/cst/dannet/web/instance.clj)), so the database
-itself isn't modified. The editor's lookups and the loading of a change file
-read the same data as the pages. The exports and the statistics describe a
-release, so they refuse to run on such a site (see
-`assert-no-merged-changes` in release).
+The check always starts from the release in the database. A site with the
+editor has two views of its data (see `release-view` and `editor-view` in
+[web.instance](/src/main/dk/cst/dannet/web/instance.clj)): the release, and
+the release with the merged changes applied on top. The changes are applied
+in memory (see `with-merged`), so the database itself isn't modified.
 
-The site checks the merged file once a minute and applies it again when it
-has changed (see `take-in-merged!`). If that fails, e.g. because the file is
-for another release, the site is left unchanged, a warning is logged once,
-and the next check tries again.
+Edit mode picks the view of a request (see `view-ic` in web.resources).
+With edit mode off, pages, searches and SPARQL queries answer as the release
+does. With edit mode on, they include the merged changes, so the pencil
+button loads the page again when it is pressed. The editor's own routes
+always read the view with the merged changes. The exports and the statistics
+describe a release, so they refuse a db map with merged changes (see
+`assert-no-merged-changes` in release). The site's own `db` is the release.
+
+The site checks the merged file when it starts and once a minute after that,
+and makes the view with the merged changes again when the file has changed
+(see `take-in-merged!`). If that fails, e.g. because the file is for another
+release, the site is left unchanged, a warning is logged once, and the next
+check tries again. A site that can't use its merged file when it starts
+shows the release in edit mode too, and the changes page says why.
 
 Browsers can cache pages, lookups and SPARQL results for a day. In edit mode
 these are sent with `no-cache` instead (see `cache-control` in

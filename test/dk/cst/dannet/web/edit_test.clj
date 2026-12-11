@@ -103,7 +103,7 @@ dn:word-1 rdfs:label \"hund\" ."))
 
 (deftest base-of-a-check
   (let [check (fn [body]
-                (with-redefs [instance/db site]
+                (with-redefs [instance/merged-view (atom {:db site})]
                   (-> {:request (request (.getBytes (pr-str body)))}
                       ((:enter edit/check-ic))
                       (get-in [:content :check]))))
@@ -122,7 +122,7 @@ dn:word-1 rdfs:label \"hund\" ."))
 
 (deftest changes-page
   (let [content (fn [problem]
-                  (with-redefs [instance/db             site
+                  (with-redefs [instance/merged-view    (atom {:db site})
                                 instance/merged-problem (atom problem)]
                     (:content ((:enter edit/changes-ic) {:request {}}))))]
     (is (= {:release        "2000-01-01"

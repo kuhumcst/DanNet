@@ -175,11 +175,11 @@ The [editor](doc/editor.md) is turned off by default. It needs the changes that 
    DANNET_CHANGES=../DanNet-changes/merged.edn clojure -M:nrepl
    ```
 
-The web application now has an edit mode, and its pages include the merged changes. They are applied in memory, so the database itself isn't modified.
+The web application now has an edit mode. With edit mode on, every page, search and SPARQL query includes the merged changes. With edit mode off, the site shows the release. The merged changes are applied in memory, so the database itself isn't modified.
 
-The site checks the file once a minute, so new changes show up shortly after you pull them. With edit mode off, your browser may reuse a page for up to a day.
+The site checks the file when it starts and once a minute after that, so new changes show up shortly after you pull them.
 
-The exports and the statistics describe a release, so they refuse to run while the merged changes are applied. Start the nREPL without the variable to run them.
+The exports and the statistics describe a release. They read the site's own database (`@instance/db`), which never includes the merged changes.
 
 ### Testing a Release Build
 

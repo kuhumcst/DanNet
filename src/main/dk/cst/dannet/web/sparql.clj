@@ -140,6 +140,16 @@
   (reset! result-cache
           (cache/ttl-cache-factory {} :ttl cache-ttl-ms)))
 
+(defn forget!
+  "Drop the results that were made from `db` from the result cache, e.g.
+  when the site stops showing `db` (see run-cached for the cache key)."
+  [db]
+  (let [id (System/identityHashCode db)]
+    (swap! result-cache
+           (fn [results]
+             (reduce cache/evict results
+                     (filter #(= id (first %)) (keys results)))))))
+
 (defn- copy-result
   "The operation `op` with a fresh iterator over its ResultSetMem, which
   shares the rows of the cached one, so that concurrent reads are safe."

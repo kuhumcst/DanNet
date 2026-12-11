@@ -1,7 +1,8 @@
 (ns dk.cst.dannet.web.instance-test
-  "Tests for the merged changes that a site shows on top of its release,
-  and for whether it has the editor."
-  (:require [clojure.java.io :as io]
+  "Tests for the two views of a site, the release and the release with the
+  merged changes on top, and for whether a site has the editor."
+  (:require [clojure.core.memoize :as memo]
+            [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [taoensso.telemere :as t]
             [dk.cst.theophrastus :as theo]
@@ -12,13 +13,14 @@
             [dk.cst.dannet.db.export.dmlex :as dmlex]
             [dk.cst.dannet.db.export.rdf :as rdf]
             [dk.cst.dannet.db.export.wn-lmf :as wn-lmf]
+            [dk.cst.dannet.db.query :as q]
             [dk.cst.dannet.db.stats :as stats]
             [dk.cst.dannet.prefix :as prefix]
             [dk.cst.dannet.release :as release]
             [dk.cst.dannet.test-util :as util]
             [dk.cst.dannet.web.instance :as instance])
   (:import [clojure.lang ExceptionInfo]
-           [java.io File IOException]))
+           [java.io File]))
 
 (deftest editor
   (let [editor? (fn [opts]
@@ -28,28 +30,6 @@
         "a site whose options name a merged file has the editor")
     (is (false? (editor? {}))
         "and a site without one doesn't")))
-
-(deftest merged-changes
-  (let [found (fn [file between-releases?]
-                (with-redefs [release/between-releases? between-releases?]
-                  (instance/merged-changes file)))
-        file  "test/change-files/merged-files/fine.edn"]
-    (is (= {:release "2000-01-01"
-            :files   [{:name "2000-02-01T1000-lexfile.edn" :changes 1}
-                      {:name "2000-02-02T1000-a-sense.edn" :changes 1}]}
-           (dissoc (found file true) :changes))
-        "a site shows the merged changes of the file that is set")
-    (is (= 2 (count (:changes (found file true)))))
-    (is (nil? (found file false))
-        "but not while a release is being produced")
-    (is (nil? (found nil true))
-        "nor when no file is set")
-    (is (thrown? IOException (found "nowhere/merged.edn" true))
-        "a file that is set and isn't there stops the site")
-    (is (thrown? ExceptionInfo
-                 (found "test/change-files/not-merged-files/a-change-file.edn"
-                        true))
-        "and so does one that isn't a merged file")))
 
 (deftest with-merged
   (let [dannet (bootstrap/dataset->db (util/ttl->dataset "
@@ -121,19 +101,21 @@ dn:word-1 rdfs:label \"hund\" ."))
       (update :files conj {:name (str "file-" (count files) ".edn") :changes 1})
       (update :changes conj change)))
 
-(defn- site
-  "The db map of a site that holds the word hund in the release 2000-01-01
-  and shows the `merged` map on top."
-  [merged]
-  (instance/with-merged
-    (bootstrap/dataset->db (util/ttl->dataset "
+(defn- release-db
+  "The db map of a site that holds the word hund in the release 2000-01-01."
+  []
+  (bootstrap/dataset->db (util/ttl->dataset "
 @prefix dn: <https://wordnet.dk/dannet/data/> .
 @prefix ontolex: <http://www.w3.org/ns/lemon/ontolex#> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 <https://wordnet.dk/dannet/data> owl:versionInfo \"2000-01-01\" .
 dn:word-1 a ontolex:Word ;
-  ontolex:canonicalForm [ ontolex:writtenRep \"hund\"@da ] ."))
-    nil merged))
+  ontolex:canonicalForm [ ontolex:writtenRep \"hund\"@da ] .")))
+
+(defn- site
+  "The db map of release-db with the `merged` map on top."
+  [merged]
+  (instance/with-merged (release-db) nil merged))
 
 (deftest exports-of-a-site-with-merged-changes
   (let [site    (site (merged (respell "hund" "hunde")))
@@ -152,45 +134,69 @@ dn:word-1 a ontolex:Word ;
                             (stats/export-relation-mapping! site))))))
 
 (defn- with-site
-  "Call `f` with the db map `site` as the running site, and put the site and
-  what it keeps from its data back afterwards."
-  [site f]
-  (with-redefs [instance/db                    (delay site)
-                instance/dannet-opts           (atom {})
-                instance/generation            (atom 0)
-                instance/hypernym-graph        instance/hypernym-graph
-                instance/hyponym-graph         instance/hyponym-graph
-                instance/meronym-graph         instance/meronym-graph
-                instance/search-index          instance/search-index
-                instance/superproperty-closure instance/superproperty-closure
-                instance/synset-rels           instance/synset-rels]
+  "Call `f` on a running site that holds the release of release-db and has
+  no merged view yet."
+  [f]
+  (with-redefs [instance/db          (delay (release-db))
+                instance/dannet-opts (atom {})
+                instance/generation  (atom 0)
+                instance/merged-view (atom nil)]
     (f)))
 
 (defn- spelling
-  "How the running site writes the form of word-1."
-  []
-  (str (last (first (theo/triples (:dn @instance/db)
-                                  '[_ :ontolex/writtenRep _])))))
+  "How the `view` of the running site writes the form of word-1."
+  [{:keys [db] :as view}]
+  (str (last (first (theo/triples (:dn @db) '[_ :ontolex/writtenRep _])))))
+
+(deftest views-of-a-site
+  (with-site
+    (fn []
+      (is (= "hund" (spelling (instance/editor-view)))
+          "an editor works from the release while the site has no merged view")
+      (instance/reload-merged! (merged (respell "hund" "hunde")))
+      (is (= "hunde" (spelling (instance/editor-view)))
+          "and from the merged changes once it has one")
+      (is (= "hund" (spelling (instance/release-view)))
+          "a reader keeps seeing the release")
+      (is (nil? (:merged @instance/db))
+          "whose db map never has the merged changes"))))
 
 (deftest reloading-merged-changes
-  (let [one  (merged (respell "hund" "hunde"))
-        two  (merged (respell "hund" "hunde") (respell "hunde" "hunden"))
-        site (site one)]
-    (with-site site
+  (let [one    (merged (respell "hund" "hunde"))
+        two    (merged (respell "hund" "hunde") (respell "hunde" "hunden"))
+        shown  #(spelling (instance/editor-view))
+        cached (fn [db]
+                 (filter #(identical? (:inference db) (first %))
+                         (keys (memo/snapshot q/expanded-entity))))]
+    (with-site
       (fn []
-        (is (= "hunde" (spelling)))
-        (instance/reload-merged! two)
-        (is (= "hunden" (spelling))
-            "the site shows the changes of the new map")
-        (is (= two (:merged @instance/db)))
-        (is (identical? (:dataset site) (:dataset @instance/db))
-            "on the database that it had open")
-        (is (some #{"hunden"} (:ks @instance/search-index))
-            "and what it keeps from its data follows")
-        (is (pos? @instance/generation)
-            "and the generation is incremented")
+        (instance/reload-merged! one)
+        (is (= "hunde" (shown)))
+        (let [old     @(:db (instance/editor-view))
+              release @instance/db]
+          (q/expanded-entity (:inference old) :dn/word-1)
+          (q/expanded-entity (:inference release) :dn/word-1)
+          (instance/reload-merged! two)
+          (is (= "hunden" (shown))
+              "the merged view has the changes of the new map")
+          (is (= two (:merged @(:db (instance/editor-view)))))
+          (is (identical? (:dataset release)
+                          (:dataset @(:db (instance/editor-view))))
+              "on the database that the site has open")
+          (let [{:keys [search-index autocomplete]} (instance/editor-view)]
+            (is (some #{"hunden"} (:ks @search-index))
+                "and what it keeps from its data follows")
+            (is (= ["hunden"] (autocomplete "hunden"))))
+          (is (pos? @instance/generation)
+              "and the generation is incremented")
+          (is (empty? (cached old))
+              "a page that was read from the replaced view is forgotten")
+          (is (seq (cached release))
+              "and a page of the release is kept"))
+        (is (= "hund" (spelling (instance/release-view)))
+            "the release is as it was")
         (testing "changes that can't be shown leave the site as it is"
-          (let [before     @instance/db
+          (let [before     (instance/editor-view)
                 generation @instance/generation]
             (is (thrown? ExceptionInfo
                          (instance/reload-merged!
@@ -200,25 +206,23 @@ dn:word-1 a ontolex:Word ;
                          (instance/reload-merged!
                            (assoc two :release "2000-06-01")))
                 "changes for another release")
-            (is (identical? before @instance/db))
+            (is (identical? before (instance/editor-view)))
             (is (= generation @instance/generation))
-            (is (= "hunden" (spelling)))))
+            (is (= "hunden" (shown)))))
         (testing "a reload that fails while building leaves the site unchanged"
-          (let [before     @instance/db
-                index      @instance/search-index
+          (let [before     (instance/editor-view)
                 generation @instance/generation
                 broken     (fn [db]
                              (delay (throw (ex-info "can't be built" {}))))]
             (with-redefs-fn {#'instance/->search-index broken}
               #(is (thrown? ExceptionInfo (instance/reload-merged! (merged)))))
-            (is (identical? before @instance/db)
-                "the database is only replaced once everything is built")
-            (is (identical? index @instance/search-index))
+            (is (identical? before (instance/editor-view))
+                "the view is only replaced once everything is built")
             (is (= generation @instance/generation))
-            (is (= "hunden" (spelling)))))
+            (is (= "hunden" (shown)))))
         (testing "a map with fewer changes takes the others away again"
           (instance/reload-merged! (merged))
-          (is (= "hund" (spelling))))))))
+          (is (= "hund" (shown))))))))
 
 (deftest taking-in-a-merged-file
   (let [one      (merged (respell "hund" "hunde"))
@@ -230,20 +234,28 @@ dn:word-1 a ontolex:Word ;
                    (t/with-signals (instance/take-in-merged! file warned)))
         warnings (fn [{:keys [signals]}]
                    (count (filter (comp #{:warn} :level) signals)))
-        site     (site one)]
+        shown    #(spelling (instance/editor-view))]
     (try
-      (with-site site
+      (with-site
         (fn []
-          (write! one)
-          (is (nil? (:value (take! nil))))
-          (is (identical? site @instance/db)
-              "a file that matches what the site shows changes nothing")
+          (testing "a site that has just started"
+            (write! "[]")
+            (is (string? (:value (take! nil))))
+            (is (= "hund" (shown))
+                "shows the release in edit mode when its file can't be used")
+            (write! one)
+            (is (nil? (:value (take! nil))))
+            (is (= "hunde" (shown)) "and the merged changes when it can"))
+          (let [before (instance/editor-view)]
+            (is (nil? (:value (take! nil))))
+            (is (identical? before (instance/editor-view))
+                "a file that matches what the site shows changes nothing"))
           (write! two)
           (let [taken (take! nil)]
             (is (nil? (:value taken)))
-            (is (= "hunden" (spelling)) "a changed file is loaded")
+            (is (= "hunden" (shown)) "a changed file is loaded")
             (is (zero? (warnings taken))))
-          (let [before @instance/db]
+          (let [before (instance/editor-view)]
             (doseq [[what text]
                     {"a text that isn't a merged file" "[]"
                      "changes for another release"
@@ -254,21 +266,21 @@ dn:word-1 a ontolex:Word ;
               (let [taken (take! nil)]
                 (is (string? (:value taken)) what)
                 (is (= 1 (warnings taken)) what)
-                (is (identical? before @instance/db) what)
+                (is (identical? before (instance/editor-view)) what)
                 (is (zero? (warnings (take! (:value taken))))
                     "the same reason is only logged once")))
             (io/delete-file file)
             (let [taken (take! nil)]
               (is (string? (:value taken)) "a file that is gone")
               (is (= 1 (warnings taken)))
-              (is (identical? before @instance/db))))
+              (is (identical? before (instance/editor-view)))))
           (testing "a file that can be loaded again is shown"
             (write! three)
             (is (zero? (warnings (take! "gone"))))
-            (is (= "hundene" (spelling)))
+            (is (= "hundene" (shown)))
             (write! one)
             (take! nil)
-            (is (= "hunde" (spelling)) "also one with fewer changes"))
+            (is (= "hunde" (shown)) "also one with fewer changes"))
           (testing "a reload that fails while building is tried again"
             (let [builds (atom 0)
                   broken (fn [db]
@@ -280,9 +292,9 @@ dn:word-1 a ontolex:Word ;
               (is (= 2 @builds) "once per call while the file isn't shown")
               (is (= [1 0] (map warnings failed))
                   "with one warning for the same reason")
-              (is (= "hunde" (spelling)) "and the site is unchanged meanwhile")
+              (is (= "hunde" (shown)) "and the site is unchanged meanwhile")
               (is (nil? (:value (take! "can't be built"))))
-              (is (= "hunden" (spelling))
+              (is (= "hunden" (shown))
                   "the next call loads the file once it can be built")))))
       (finally
         (io/delete-file file true)))))
@@ -301,4 +313,22 @@ dn:word-1 a ontolex:Word ;
         (is (nil? @instance/merged-watch)
             "but not while a release is being produced"))
       (finally
-        (instance/unwatch-merged!)))))
+        (instance/unwatch-merged!))))
+  (testing "the first check is made right away"
+    (let [file (File/createTempFile "merged" ".edn")]
+      (spit file (repository/merged-text (merged (respell "hund" "hunde"))))
+      (try
+        (with-site
+          (fn []
+            (swap! instance/dannet-opts assoc :changes (str file))
+            (with-redefs [release/between-releases? true]
+              (instance/watch-merged!)
+              (is (loop [tries 50]
+                    (cond
+                      (= "hunde" (spelling (instance/editor-view))) true
+                      (zero? tries) false
+                      :else (do (Thread/sleep 100) (recur (dec tries)))))
+                  "so a site that has just started gets its merged view"))))
+        (finally
+          (instance/unwatch-merged!)
+          (io/delete-file file true))))))

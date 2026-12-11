@@ -13,9 +13,12 @@
             [dk.cst.dannet.web.app :as app]))
 
 (defn toggle-edit-mode!
-  "Toggle the `:edit-mode` cookie."
+  "Toggle the `:edit-mode` cookie and load the page again. The server answers
+  from the release with the merged changes on top in edit mode, and from the
+  release otherwise."
   []
-  #?(:cljs (app/update-cookie! :edit-mode not)))
+  #?(:cljs (.then (app/update-cookie! :edit-mode not)
+                  #(app/reload-page!))))
 
 (defn remember-node!
   "Keep the `place` of the blank node with the `label` in the session. A

@@ -6,7 +6,11 @@
 
   The pending changes are in the browser. Nothing here writes to the
   database. The work on a change file is limited in size and in time, and
-  runs one at a time (see limited)."
+  runs one at a time (see limited).
+
+  Every route answers from the view that an editor works from, the release
+  with the merged changes on top, whether the browser is in edit mode or
+  not (see instance/editor-view)."
   (:require [io.pedestal.http.route :refer [decode-query-part]]
             [taoensso.telemere :as t]
             [dk.cst.theophrastus :as theo]
@@ -35,6 +39,11 @@
   [ctx k]
   (some-> (get-in ctx [:request :query-params k]) (decode-query-part)))
 
+(defn- editor-db
+  "The db map of the view that an editor works from."
+  []
+  @(:db (instance/editor-view)))
+
 (def ontological-types-ic
   "Every ontological type with its label, sorted by label, for the editor to
   search among in the browser."
@@ -43,30 +52,31 @@
             (assoc ctx
               :content
               {:ontological-types
-               (->> (theo/q (:inference @instance/db) op/ontological-types)
+               (->> (theo/q (:inference (editor-db)) op/ontological-types)
                     (map (fn [{:syms [?t ?label]}]
                            {:rdf/about ?t :rdfs/label ?label}))
                     (sort-by (comp str :rdfs/label))
                     (vec))}))})
 
 (defn prefix-lemmas
-  "The string `s` and the first few words that the autocompletion has for
-  it, i.e. words that start with `s`."
-  [s]
+  "The string `s` and the first few words that the `autocomplete` function
+  of a view has for it, i.e. words that start with `s`."
+  [autocomplete s]
   (->> (some-> (not-empty (shared/search-string s))
-               (instance/autocomplete))
+               (autocomplete))
        (map #(if (vector? %) (first %) %))
        (take 10)
        (cons s)
        (distinct)))
 
 (defn- prefix-synsets
-  "The synsets in `g` of the words that start with the string `s`, as the
-  search finds them: those of the word `s` itself first, then those of the
-  first few words that the autocompletion has for `s`, 30 at most."
-  [g s]
-  (when-let [synsets (some->> (prefix-lemmas s)
-                              (keep #(res/look-up-any-case g %))
+  "The synsets in the `view` of the words that start with the string `s`, as
+  the search finds them: those of the word `s` itself first, then those of
+  the first few words that the autocompletion has for `s`, 30 at most."
+  [{:keys [db autocomplete] :as view} s]
+  (when-let [synsets (some->> (prefix-lemmas autocomplete s)
+                              (keep #(res/look-up-any-case (:inference @db)
+                                                           %))
                               (seq)
                               (reduce into))]
     (into (empty synsets) (take 30) synsets)))
@@ -80,7 +90,7 @@
             (let [lemma (query-param ctx :lemma)]
               (assoc ctx
                 :content {:synsets (when (not-empty lemma)
-                                     (prefix-synsets (:inference @instance/db)
+                                     (prefix-synsets (instance/editor-view)
                                                      lemma))})))})
 
 (def words-ic
@@ -93,8 +103,9 @@
               (assoc ctx
                 :content
                 {:words (when (not-empty lemma)
-                          (let [{:keys [dn inference]} @instance/db]
-                            (->> (prefix-lemmas lemma)
+                          (let [{:keys [db autocomplete]} (instance/editor-view)
+                                {:keys [dn inference]} @db]
+                            (->> (prefix-lemmas autocomplete lemma)
                                  (search/words dn inference)
                                  (take 30))))})))})
 
@@ -111,7 +122,7 @@
                 (when class
                   (update (content/editor-content #{class})
                           :entities merge
-                          (q/resource-labels (:inference @instance/db)
+                          (q/resource-labels (:inference (editor-db))
                                              #{class}))))))})
 
 (def removal-rules
@@ -130,7 +141,7 @@
   {:name  ::removal
    :enter (fn [ctx]
             (let [id (some-> (query-param ctx :id) (prefix/qname->kw))
-                  {:keys [dn inference]} @instance/db
+                  {:keys [dn inference]} (editor-db)
                   {:keys [orphans] :as removal}
                   (when id
                     (db.change/removal-parts dn id removal-rules))
@@ -155,7 +166,7 @@
             (let [ids (some->> (query-param ctx :ids)
                                (re-seq #"[^,]+")
                                (map prefix/qname->kw))
-                  {:keys [dn inference]} @instance/db
+                  {:keys [dn inference]} (editor-db)
                   counts (db.change/references dn ids removal-rules)]
               (assoc ctx
                 :content
@@ -182,7 +193,7 @@
   {:name  ::changes
    :enter (fn [{:keys [request] :as ctx}]
             (let [languages (resp/request->languages request)
-                  {:keys [dataset merged]} @instance/db]
+                  {:keys [dataset merged]} (editor-db)]
               (assoc ctx
                 :content {:languages      languages
                           :release        (bootstrap/release dataset)
@@ -290,7 +301,7 @@
   work is limited, and a file that is refused has an :error (see limited)."
   {:name  ::check
    :enter (fn [{:keys [request] :as ctx}]
-            (let [{:keys [dataset inference merged]} @instance/db
+            (let [{:keys [dataset inference merged]} (editor-db)
                   check (limited
                           request
                           (fn [{:keys [base changes] :as file} deadline]
@@ -320,7 +331,7 @@
   check answers (see limited)."
   {:name  ::load
    :enter (fn [{:keys [request] :as ctx}]
-            (let [{g :dn inference :inference} @instance/db
+            (let [{g :dn inference :inference} (editor-db)
                   answer (limited
                            request
                            (fn [file _]

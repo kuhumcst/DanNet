@@ -2,7 +2,7 @@
   "The pages of the SPARQL editor: which queries it pages through, what it
   leaves to a query's own LIMIT and OFFSET, and how the result cache and the
   choice of model treat them."
-  (:require [clojure.test :refer [deftest is]]
+  (:require [clojure.test :refer [deftest is testing]]
             [dk.cst.theophrastus :as theo]
             [dk.cst.theophrastus.endpoint :as endpoint]
             [dk.cst.dannet.web.sparql :as sparql])
@@ -101,7 +101,13 @@
     (is (not (cached? @dbs)))
     (is (cached? @dbs) "a query comes from the cache the second time")
     (is (not (cached? (into {} @dbs)))
-        "but not for another db, even one with the same data")))
+        "but not for another db, even one with the same data")
+    (testing "forgetting a db drops its results and keeps those of others"
+      (let [other (into {} @dbs)]
+        (cached? other)
+        (sparql/forget! other)
+        (is (not (cached? other)))
+        (is (cached? @dbs))))))
 
 (deftest auto-inference
   (sparql/reset-cache!)

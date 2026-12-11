@@ -3,7 +3,11 @@
 
   Everything here is a process-wide singleton realised lazily on first deref.
   Each derived structure is a defonce of what its ->name fn makes, so
-  reset-derived! can swap in a fresh, unrealised one."
+  reset-derived! can swap in a fresh, unrealised one.
+
+  A site with the editor has two views of its data: the release, which the
+  vars here hold, and the release with the merged changes on top, which
+  editors work from (see release-view and editor-view)."
   (:require [clojure.string :as str]
             [clojure.java.io :as io]
             [clojure.core.memoize :as memo]
@@ -48,18 +52,6 @@
   []
   (some? (:changes @dannet-opts)))
 
-(defn merged-changes
-  "The changes that are merged since the release, read from `file`, the
-  merged file of a changes repository, as a map (see repository/merged).
-  Nil when the site shows none.
-
-  A site shows none without a `file`, and none while a release is being
-  produced, since the build of a release writes them to the database. Throws
-  when `file` isn't there or isn't a merged file."
-  [file]
-  (when (and file release/between-releases?)
-    (repository/read-merged file)))
-
 (defn with-merged
   "The db map `dannet` with the changes of the `merged` map made on top in
   memory, with the schemas of `schema-uris` for inference (see
@@ -85,18 +77,16 @@
 ;; build-db! is a named fn (not inlined in the delay) so reset-db! can swap in a
 ;; fresh delay to force a rebuild; a realised delay otherwise caches forever.
 (defn build-db!
-  "Realise the DanNet database from the current dannet-opts, with the merged
-  changes on top when the site shows them (see merged-changes). With
-  `refetch?`, wipe the stale/version-bound datasets and re-fetch the required
-  versions first."
+  "Realise the DanNet database from the current dannet-opts. With `refetch?`,
+  wipe the stale/version-bound datasets and re-fetch the required versions
+  first."
   [refetch?]
   (let [opts (assoc @dannet-opts :refetch? refetch?)]
     (sparql/reset-cache!)
     (tel/trace! {:id      :dannet.graph/build-db
                  :run-val :elided
                  :data    {:opts opts}}
-                (let [merged (merged-changes (:changes opts))
-                      dannet (bootstrap/->dannet opts)]
+                (let [dannet (bootstrap/->dannet opts)]
                   ;; Non-fatal SHACL check, run async to stay off the boot
                   ;; critical path; logs a summary via Telemere. Skipped without
                   ;; an input dir, i.e. under --no-bootstrap: the check walks the
@@ -108,20 +98,11 @@
                         (shapes/validate-db dannet)
                         (catch Exception e
                           (tel/error! {:id :dannet.shapes/validate-error} e)))))
-                  (tel/log! {:level :info
-                             :id    :dannet.graph/merged-changes
-                             :data  {:file  (:changes opts)
-                                     :count (some-> merged :changes count)}}
-                            (if merged
-                              "Showing the merged changes on top of the release"
-                              "Showing the release without merged changes"))
-                  (if merged
-                    (with-merged dannet (:schema-uris opts) merged)
-                    dannet)))))
+                  dannet))))
 
-(defonce ^{:doc "Delay of the DanNet database: a map of Theophrastus dbs, the
-:dataset, the :dn graph, the asserted :base union and the :inference db. With
-merged changes on top, all but the :dataset have them (see with-merged)."}
+(defonce ^{:doc "Delay of the DanNet database, which holds the release: a map
+of Theophrastus dbs, the :dataset, the :dn graph, the asserted :base union and
+the :inference db. The merged changes are never in it (see merged-view)."}
   db
   (delay (build-db! false)))
 
@@ -215,7 +196,9 @@ merged changes on top, all but the :dataset have them (see with-merged)."}
 (defonce hypernym-graph (->hypernym-graph))
 
 ;; Expose the similarity metrics as dnf:path / dnf:lch / dnf:wup SPARQL
-;; functions. The graph is derefed lazily, on the first call.
+;; functions. The graph is derefed lazily, on the first call. A function
+;; isn't told which query it runs in, so the scores come from the release in
+;; edit mode too.
 (sim/register! (fn [] @hypernym-graph))
 
 (defn- build-hyponym-graph
@@ -361,15 +344,19 @@ merged changes on top, all but the :dataset have them (see with-merged)."}
           items)))
 
 (defn- ->autocomplete
-  []
-  (memo/lu
-    (fn [s]
-      (->> (prefix-entries @search-index s)
-           (mapcat completion-items)
-           (sort-by completion-sort-key)
-           (one-per-lemma)
-           (take 200)))                                     ; cap the payload
-    :lu/threshold 2000))
+  "A function that returns the auto-completions for a string from the
+  search index that the function `index` returns (see autocomplete). The
+  one of the release reads the var, so it follows a rebuilt index."
+  ([] (->autocomplete #(deref search-index)))
+  ([index]
+   (memo/lu
+     (fn [s]
+       (->> (prefix-entries (index) s)
+            (mapcat completion-items)
+            (sort-by completion-sort-key)
+            (one-per-lemma)
+            (take 200)))                                    ; cap the payload
+     :lu/threshold 2000)))
 
 (defonce ^{:doc "Return auto-completions for `s` found in the graph, one per
 lemma, capped at 200 items."}
@@ -407,15 +394,58 @@ lemma, capped at 200 items."}
 
 (defonce synset-rels (->synset-rels))
 
+(defn- ->view
+  "The view of the `db` delay: its :db, a delay of each structure that the
+  site keeps from it, and its :autocomplete function.
+
+  The delays only read `db` and each other, never the vars, so a view can be
+  built before it replaces another."
+  [db]
+  (let [hypernym-graph (->hypernym-graph db)
+        search-index   (->search-index db)]
+    {:db                    db
+     :hypernym-graph        hypernym-graph
+     :hyponym-graph         (->hyponym-graph db hypernym-graph)
+     :meronym-graph         (->meronym-graph db)
+     :search-index          search-index
+     :superproperty-closure (->superproperty-closure db)
+     :synset-rels           (->synset-rels db)
+     :autocomplete          (->autocomplete #(deref search-index))}))
+
+(defn release-view
+  "The view of the release, which readers see, in the form that ->view
+  makes."
+  []
+  {:db                    db
+   :hypernym-graph        hypernym-graph
+   :hyponym-graph         hyponym-graph
+   :meronym-graph         meronym-graph
+   :search-index          search-index
+   :superproperty-closure superproperty-closure
+   :synset-rels           synset-rels
+   :autocomplete          autocomplete})
+
+(defonce ^{:doc "The view of the release with the merged changes on top (see
+->view and with-merged), or nil while the site has none."}
+  merged-view
+  (atom nil))
+
+(defn editor-view
+  "The view that an editor works from: the release with the merged changes
+  on top. It is the release itself on a site that has no merged changes to
+  show (see release-view)."
+  []
+  (or @merged-view (release-view)))
+
 (defn warm-entity-cache!
-  "Pre-compute the expanded entities of the `n` synsets with most hyponyms,
-  25 by default.
+  "Pre-compute the expanded entities of the `n` synsets with most hyponyms
+  in the `view`, 25 by default.
 
   Their entity look-ups are by far the slowest (multiple seconds when cold),
   so warming the LRU cache at boot and after a reload spares the first
   visitor of each page."
-  ([] (warm-entity-cache! 25))
-  ([n]
+  ([view] (warm-entity-cache! view 25))
+  ([{:keys [db hyponym-graph] :as view} n]
    (let [g (:inference @db)]
      (tel/trace! {:id      :dannet.graph/warm-entity-cache
                   :run-val :elided
@@ -433,21 +463,6 @@ Increment it as the last step of a replacement. If old data or caches are
 still in use, a response generated from them would get the new number."}
   generation
   (atom 0))
-
-(defn- ->structures
-  "Return a map from each derived-structure var to a delay of the structure
-  built from the `db` delay.
-
-  The delays only read `db` and each other, never the vars, so everything
-  can be built before anything is replaced."
-  [db]
-  (let [hypernym-graph (->hypernym-graph db)]
-    {#'hypernym-graph        hypernym-graph
-     #'hyponym-graph         (->hyponym-graph db hypernym-graph)
-     #'meronym-graph         (->meronym-graph db)
-     #'search-index          (->search-index db)
-     #'superproperty-closure (->superproperty-closure db)
-     #'synset-rels           (->synset-rels db)}))
 
 (defn- rebuild!
   "Build each of the `structures` again, pairs of a var and its constructor,
@@ -467,8 +482,7 @@ still in use, a response generated from them would get the new number."}
   "Realise the derived structures from the on-disk cache, then rebuild each
   from the database, replacing the cached one and refreshing its cache."
   []
-  (let [cached? (and (.exists (cache-dir))
-                     (not (:merged @db)))]
+  (let [cached? (.exists (cache-dir))]
     (doseq [[v] derived]
       @@v)
     (when cached?
@@ -493,52 +507,63 @@ still in use, a response generated from them would get the new number."}
     (alter-var-root v (constantly (build))))
   (swap! generation inc))
 
+(defn- forget!
+  "Drop what the site has cached from the db map `site`: whole pages,
+  ancestries, labels and the results of SPARQL queries. Each is kept by the
+  db that it was read from, so it would keep a replaced db in memory."
+  [site]
+  (let [dbs (vals site)]
+    (doseq [f    [q/expanded-entity q/hypernym-ancestry search/label-lookup]
+            args (keys (memo/snapshot f))
+            :when (some #(identical? % (first args)) dbs)]
+      (memo/memo-clear! f args)))
+  (sparql/forget! site))
+
 (defn reset-db!
   "Replace the db delay so the next deref rebuilds, with `refetch?` controlling
   whether stale datasets are wiped and re-fetched first. Lets restart-refetch
-  force a rebuild even when the db is already built."
+  force a rebuild even when the db is already built.
+
+  The merged view is dropped, since it reads the db that is replaced. The
+  next check of the merged file makes it again (see watch-merged!)."
   [refetch?]
   (alter-var-root #'db (constantly (delay (build-db! refetch?))))
+  (reset! merged-view nil)
   (reset-derived!))
 
 (defn reload-merged!
-  "Show the changes of the `merged` map on the running site, in place of the
-  merged changes that it shows now (see with-merged). Throws when they
-  can't be shown, and the site then stays as it is.
+  "Make the merged view of the running site again with the changes of the
+  `merged` map (see with-merged and editor-view). Throws when they can't be
+  shown, and the site then stays as it is.
 
-  The database stays open, and the on-disk cache is left alone (see
-  ->derived). All derived structures are built before anything is replaced,
-  so a failed reload changes nothing. Both sets are in memory meanwhile.
-  The entity cache is warmed up at the end (see warm-entity-cache!)."
+  The view of the release is left alone, and so is what the site has cached
+  from it. Everything that the new view keeps from its data is built before
+  it replaces the old one, so a failed reload changes nothing. Both are in
+  memory meanwhile. The entity cache of the new view is warmed up at the
+  end (see warm-entity-cache!)."
   [merged]
-  (let [site       (with-merged @db (:schema-uris @dannet-opts) merged)
-        db'        (doto (delay site) deref)
-        structures (->structures db')]
-    (run! (comp deref val) structures)
-    (alter-var-root #'db (constantly db'))
-    (doseq [[v structure] structures]
-      (alter-var-root v (constantly structure)))
-    (memo/memo-clear! autocomplete)
-    ;; these keep what they have read by the db that it was read from
-    (run! memo/memo-clear!
-          [q/expanded-entity q/hypernym-ancestry search/label-lookup])
-    (sparql/reset-cache!)
+  (let [site (with-merged @db (:schema-uris @dannet-opts) merged)
+        view (->view (doto (delay site) deref))
+        old  @merged-view]
+    (run! deref (filter delay? (vals view)))
+    (reset! merged-view view)
+    (some-> old :db deref forget!)
     (swap! generation inc)
     (tel/log! {:level :info
                :id    :dannet.graph/merged-reloaded
                :data  {:files (count (:files merged))
                        :count (count (:changes merged))}}
-              "Showing the merged changes of the changed file")
+              "Showing the merged changes of the changed file in edit mode")
     ;; The reload itself has succeeded, so an error here must not fail it.
     (try
-      (warm-entity-cache!)
+      (warm-entity-cache! view)
       (catch Exception e
         (tel/error! {:id :dannet.graph/warm-entity-cache-error} e)))))
 
 (defn take-in-merged!
-  "Read the merged `file` and reload the site with its changes, unless the
-  site already shows them (see reload-merged!). If that fails, the site is
-  left unchanged and the next call tries again.
+  "Read the merged `file` and make the merged view of the site with its
+  changes, unless the view already has them (see reload-merged!). If that
+  fails, the site is left unchanged and the next call tries again.
 
   Returns the reason for a failure, or nil. The next call takes it as
   `warned`, so that the same reason is only logged once."
@@ -549,7 +574,7 @@ still in use, a response generated from them would get the new number."}
                   {:unusable (ex-message e)}))
         why   (or (:unusable found)
                   (try
-                    (when (not= found (:merged @db))
+                    (when (not= found (some-> @merged-view :db deref :merged))
                       (reload-merged! found))
                     nil
                     (catch Exception e
@@ -579,9 +604,14 @@ or nil when it could (see take-in-merged!)."}
   (reset! merged-problem nil))
 
 (defn watch-merged!
-  "Check the merged file of the site once a minute from now on, and show its
-  changes when they change (see take-in-merged!). This replaces an earlier
-  watch, and does nothing on a site that shows no merged changes."
+  "Check the merged file of the site now and then once a minute, and show
+  its changes in edit mode when they change (see take-in-merged!). This
+  replaces an earlier watch.
+
+  The first check makes the merged view of a site that has just started. A
+  site without a merged file isn't watched, and neither is one that
+  produces a release, since that build writes the merged changes to the
+  database."
   []
   (unwatch-merged!)
   (when-let [file (and release/between-releases? (:changes @dannet-opts))]
@@ -597,7 +627,7 @@ or nil when it could (see take-in-merged!)."}
                         (.setDaemon true))))]
       (reset! merged-watch
               (doto (Executors/newSingleThreadScheduledExecutor factory)
-                (.scheduleWithFixedDelay check 60 60 TimeUnit/SECONDS))))))
+                (.scheduleWithFixedDelay check 0 60 TimeUnit/SECONDS))))))
 
 (comment
   (autocomplete "sar")

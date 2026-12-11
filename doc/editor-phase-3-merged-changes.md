@@ -1,9 +1,10 @@
 # Merged changes: what a site shows and what the editor works from
 
 This is a plan for the next step of phase 3 of the DanNet editor. It was
-written on 8 December 2026 and extended the day after. Step 1 and the first
-parts of step 2 were built on 9 December 2026, and the rest is not built
-yet.
+written on 8 December 2026 and extended the day after. Steps 1 and 2 were
+built on 9 and 10 December 2026. Of step 3, the two views in one server were
+built on 11 December 2026, and fetching the merged file from GitHub is not
+built yet.
 
 A change to DanNet is proposed as a change file, checked, and merged in the
 changes repository (see [the direction of phase 3](/doc/editor-phase-3-direction.md)).
@@ -132,8 +133,9 @@ For a contributor it goes like this:
 Point 4 is why a site takes in merges by itself (step 2). Without that,
 someone has to start the server again before a merged change shows.
 
-Until step 3, a site has one view. The site on your computer then shows the
-snapshot with edit mode on or off, and the public site shows the release.
+Until 11 December 2026 a site had one view: the site on your computer
+showed the snapshot with edit mode on or off, and the public site shows the
+release. A site with the editor now has both.
 
 ## What the research found
 
@@ -664,6 +666,58 @@ the heap that is still in use after a collection:
   use, isn't in the numbers. A second view opens no database of its own, so
   it adds little there. The merged file had 12 changes, and a larger one
   makes the merged view larger.
+
+Built on 11 December 2026:
+
+- **A site with the editor has two views.** The database map of a site is
+  the release and never has the merged changes (`db` in web.instance). The
+  merged view is made beside it (`merged-view`), with its own search index,
+  graphs and autocompletion. `release-view` and `editor-view` return the two
+  in the same form.
+- **Edit mode picks the view of a request.** One interceptor puts the view
+  on each request when it arrives (`view-ic` in web.resources), and the
+  routes for pages, search, autocompletion, SPARQL, the metadata and the
+  relations read from it. A request keeps its view when the merged changes
+  are replaced before it is answered.
+- **The editor's own routes always read the merged view,** also the check
+  without a base, whatever the cookie says. They exist for the editor, and
+  the check has to say what the check of a pull request will say.
+- **A reload replaces the merged view only.** The pages and the query
+  results that were cached from the replaced view are forgotten, and those
+  of the release are kept, so a merge doesn't slow readers down.
+- **The first check of the merged file is made when the site starts,** and
+  it makes the merged view. A site whose merged file can't be used starts
+  anyway, shows the release in edit mode too, and says why on the changes
+  page. Before this step such a site stopped at its start (step 2).
+- **The pencil button loads the page again,** since the two modes read
+  different data. The scroll position and the keyboard focus stay where
+  they were.
+- **The exports and the statistics run on an editing site again,** since
+  the site's own database map is the release.
+
+Tried on the local site with the real merged file: without the cookie, the
+page of the synset "måne" had the English link that a merged change removes,
+and a SPARQL query returned its label as the release has it, `{måne_§1}`.
+With the cookie, the link was gone and the label was
+`{måne_§1; måneskive_§1}`. No merged change adds a sense there. The synset
+has both senses in the release, and the layer derives the label again for a
+synset that a change touches. Every answer had `Cookie` in its `Vary`.
+
+The label of the release is the one that is out of date. The build has
+derived the label of every synset from its senses since 24 November 2026
+(`regenerate-synset-labels!` in db.bootstrap), and the release of 2 October
+2026 was made before that. In its data, 203 synsets have a label that their
+senses don't give. The merged changes touch two of them, "måne" and "sol",
+so edit mode shows the new label for those two and the old one for the
+other 201. The next release writes all of them.
+
+What this leaves:
+
+- **The scores of the SPARQL similarity functions come from the release in
+  edit mode too.** A function isn't told which query it runs in.
+- **Fetching the merged file from GitHub,** below.
+
+The list of the whole step:
 
 - **Edit mode picks the view,** for every route: off is the release, and on
   is the layer.

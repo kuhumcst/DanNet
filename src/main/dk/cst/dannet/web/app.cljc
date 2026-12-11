@@ -195,14 +195,36 @@
                         (throw %))))))
 
      (defn update-cookie!
-       "Apply `f` to cookie at key `k`, storing the result in the session."
+       "Apply `f` to cookie at key `k`, storing the result in the session.
+       Returns a promise that resolves when the server has the cookie too."
        [k f]
        (let [url "/cookies"
              v   (get (swap! session update k f) k)]
          (.then (fetch! url {:method :put
                              :body   {k v}})
-                #(clear-current-fetch url))
-         v))))
+                #(clear-current-fetch url))))
+
+     (defn reload-page!
+       "Fetch the page at the current address again and show it in place of
+       the page on screen, at the same scroll position and with the focus
+       on the same element."
+       []
+       (let [focused js/document.activeElement
+             refocus #(js/requestAnimationFrame
+                        (fn []
+                          (when (= js/document.body js/document.activeElement)
+                            (.focus focused #js {:preventScroll true}))))]
+         (navigate-to (str js/location.pathname js/location.search)
+                      {:replace? true :keep-scroll? true})
+         ;; Showing a page takes the focus away (see the router). A page
+         ;; that is fetched is shown when its fetch is cleared.
+         (if (empty? @fetches)
+           (refocus)
+           (add-watch fetches ::refocus
+                      (fn [_ _ _ m]
+                        (when (empty? m)
+                          (remove-watch fetches ::refocus)
+                          (refocus)))))))))
 
 (defn toggle-full-screen!
   "Toggle the `:full-screen` cookie and scroll the content pane to the top, so
