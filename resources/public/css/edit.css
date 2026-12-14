@@ -175,6 +175,20 @@ article.changes > section:first-of-type {
     letter-spacing: inherit;
 }
 
+/* The link that starts a pull request has a row of its own below the other
+   controls, and so does the text about it. Hyphenation would break the name
+   GitHub in that text. */
+.changes-controls__wide {
+    grid-column: 1 / -1;
+}
+
+.changes-controls__grid > p {
+    font-size: var(--font-size-s);
+    text-align: center;
+    color: var(--color-muted);
+    hyphens: manual;
+}
+
 /* The file field is hidden behind its label, so the label shows its focus. */
 .changes-controls__grid > input:focus-visible + label {
     outline: auto;
