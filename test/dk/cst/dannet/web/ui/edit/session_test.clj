@@ -32,9 +32,11 @@
       "work without changes isn't stored")
   (is (= work (session/work (assoc work :edit-mode true :check {})))
       "only the changes, the places and the labels are the work")
-  (let [saved (assoc work :saved (:changes work) :saved-as "x-changes.edn")]
+  (let [saved (assoc work :saved (:changes work) :saved-as "x-changes.edn"
+                          :on-github? true)]
     (is (= saved (session/text->work (session/work->text saved)))
-        "with the changes that were last saved as a file, and its name")))
+        (str "with the changes that were last saved as a file, its name and "
+             "whether it was opened on GitHub"))))
 
 (deftest saved-changes
   (let [saved  (assoc work :saved (:changes work))
@@ -124,13 +126,15 @@
                  :nodes     {'_a {:new? true}}
                  :labels    {}
                  :check     {:results []}}]
-    (is (= (assoc work :languages ["da"] :saved nil :saved-as nil)
+    (is (= (assoc work :languages ["da"] :saved nil :saved-as nil
+                       :on-github? nil)
            (session/with-work (assoc session
                                 :saved (:changes session)
-                                :saved-as "x-changes.edn")
+                                :saved-as "x-changes.edn"
+                                :on-github? true)
                               work))
         "the stored work replaces the work of the session and its check")
     (is (= {:languages ["da"] :changes [] :nodes {} :labels {}
-            :saved     nil    :saved-as nil}
+            :saved     nil    :saved-as nil   :on-github? nil}
            (session/with-work session nil))
         "and nothing stored leaves no work")))

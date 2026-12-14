@@ -314,8 +314,14 @@ pattern that finds the node:
 ```
 
 The link "Gem som fil" saves this text as a change file, named after the
-time that it is saved at. Nothing takes a change from the editor directly
-yet, so a file is how a change leaves it.
+time that it is saved at.
+
+The link "Opret pull request" opens GitHub's page for a new file in the
+changes repository, with the same name and text filled in. Committing the
+file there makes the pull request. The site has the link when
+`DANNET_CHANGES` is the address of the repository on GitHub. The text is in
+the link itself, so the editor only shows the link while it is under 4,000
+characters. Larger changes are saved as a file and uploaded on GitHub.
 
 A saved file becomes a change of the next release when its pull request is
 merged in the changes repository. The merge job there calls `accept-files!`

@@ -184,6 +184,38 @@
          (changes/file-name "2026-12-07T10:15:30.123Z"))
       "the time to the minute, without what a file name can't have"))
 
+(deftest pull-requests
+  (let [repository "https://github.com/o/r"
+        name       "2026-12-07T1015-changes.edn"
+        url        #(changes/pull-request-url repository name %)
+        html       (fn [m]
+                     (rum/render-static-markup
+                       (changes/controls (merge {:languages ["da" "en"]} m)
+                                         true)))
+        long-text  (apply str (repeat 4000 "x"))
+        change     (fn [comment]
+                     {:add #{[:dn/word-1 :rdfs/comment comment]}})
+        small      {:repository repository :changes [(change "x")]}
+        large      (assoc small :changes [(change long-text)])]
+    (testing "the URL of GitHub's page for a new file"
+      (is (= (str repository "/new/main?filename=changes/" name
+                  "&value=%5B%7B%3Aadd%20%23%7B%22r%C3%B8d%22%7D%7D%5D")
+             (url "[{:add #{\"rød\"}}]"))
+          "with the name and the text of the change file filled in")
+      (is (nil? (url long-text))
+          "a text that makes the URL too long has none"))
+    (testing "the link that starts a pull request"
+      (is (re-find (re-pattern (str "<a[^>]*href=\"" repository "/new/main\\?"
+                                    "[^>]*>Opret pull request</a>"))
+                   (html small)))
+      (is (not (str/includes? (html (dissoc small :repository)) "pull request"))
+          "a site without a repository on GitHub has none"))
+    (testing "changes that are too large for the link"
+      (is (not (str/includes? (html large) "Opret pull request")))
+      (is (str/includes? (html large)
+                         (str "href=\"" repository "/upload/main/changes\""))
+          "get a link to GitHub's page for uploading the saved file"))))
+
 (deftest submission
   (let [db      (util/ttl->dataset "
 @prefix dn: <https://wordnet.dk/dannet/data/> .
@@ -361,6 +393,9 @@ dn:word-1 ontolex:canonicalForm [ ontolex:writtenRep \"hund\"@da ] .")
           "the release, what is merged since and what is pending")
       (is (= ["2026-10-02" "12 ændringer" "1 ændring, gemt som fil"]
              (facts saved)))
+      (is (= ["2026-10-02" "12 ændringer" "1 ændring, åbnet på GitHub"]
+             (facts (assoc saved :on-github? true)))
+          "a pull request was opened with the changes")
       (is (= ["2026-10-02" "12 ændringer" "2 ændringer, ikke gemt som fil"]
              (facts (update saved :changes conj
                             {:add #{[:dn/word-1 :rdfs/comment "y"]}})))

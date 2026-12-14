@@ -31,6 +31,19 @@
     (is (false? (editor? {}))
         "and a site without one doesn't")))
 
+(deftest changes-repository
+  (let [repository (fn [changes]
+                     (with-redefs [instance/dannet-opts
+                                   (atom {:changes changes})]
+                       (instance/changes-repository)))
+        address    "https://github.com/kuhumcst/DanNet-changes"]
+    (is (= address (repository address))
+        "a site that fetches its merged file from GitHub")
+    (is (nil? (repository "../DanNet-changes/merged.edn"))
+        "a site with the path of a merged file")
+    (is (nil? (repository nil))
+        "a site without the editor")))
+
 (deftest with-merged
   (let [dannet (bootstrap/dataset->db (util/ttl->dataset "
 @prefix dn: <https://wordnet.dk/dannet/data/> .

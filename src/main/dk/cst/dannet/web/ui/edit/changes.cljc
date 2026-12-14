@@ -518,6 +518,18 @@
   [time]
   (str (str/replace (subs time 0 16) ":" "") "-changes.edn"))
 
+(defn pull-request-url
+  "The URL of GitHub's page for a new file in the changes `repository`, with
+  the `name` and the `text` of a change file filled in. Committing the file
+  on that page makes a pull request. Returns nil when the URL is too long."
+  [repository name text]
+  (let [url (str repository "/new/main?filename=changes/" name
+                 "&value=" (prefix/url-encode text))]
+    ;; Someone who isn't signed in goes through GitHub's sign-in page first,
+    ;; which loses the text when the URL is over about 5000 characters.
+    (when (<= (count url) 4000)
+      url)))
+
 (defn load-file!
   "Add the changes of the change `file` to the pending changes, on a page
   with `opts`. The server reads the file as pending work (see
@@ -614,10 +626,14 @@
   as a change file (see change/submission), and the field that loads one.
   Without `changes?` only the field is there.
 
+  On a site with a changes repository on GitHub, a link below them starts a
+  pull request with the changes, or a sentence says that they are too large
+  for one (see pull-request-url).
+
   One status below the grid says what the last of them did, until the
   changes change. What went wrong is shown as an error or a warning (see
   error/message), which opens when the server said more about it."
-  [state {:keys [languages changes nodes check] :as opts} changes?]
+  [state {:keys [languages changes nodes check repository] :as opts} changes?]
   (let [outcome (::outcome state)
         did!    (fn [m]
                   (reset! outcome (assoc m :changes (:changes @app/session))))
@@ -678,7 +694,37 @@
       [:label {:for "change-file"}
        (i18n/da-en languages
          "Indlæs fra fil"
-         "Load from a file")]]
+         "Load from a file")]
+      (when (and changes? repository)
+        (let [name #?(:clj nil :cljs (file-name (.toISOString (js/Date.))))]
+          (if-some [url (pull-request-url repository name
+                                          (change/submission changes nodes))]
+            [:<>
+             [:a.changes-controls__wide
+              {:href             url
+               :target           "_blank"
+               :aria-describedby "pull-request-note"
+               :on-click         #(session/mark-saved! name true)}
+              (i18n/da-en languages
+                "Opret pull request"
+                "Create pull request")]
+             [:p#pull-request-note.changes-controls__wide
+              (i18n/da-en languages
+                (str "GitHub åbner i en ny fane. Ændringerne, din "
+                     "begrundelse og din GitHub-konto bliver offentlige der.")
+                (str "GitHub opens in a new tab. The changes, your reason and "
+                     "your GitHub account will be public there."))]]
+            [:p.changes-controls__wide
+             (i18n/da-en languages
+               (str "Ændringerne fylder for meget til at oprette en pull "
+                    "request herfra. Gem dem som fil, og ")
+               (str "The changes are too large to create a pull request "
+                    "from here. Save them as a file and "))
+             [:a {:href (str repository "/upload/main/changes")}
+              (i18n/da-en languages
+                "upload filen på GitHub"
+                "upload the file on GitHub")]
+             "."])))]
      ;; a status is only read out when its text changes, so it has to be in
      ;; the page while it is empty
      [:div {:role "status"}
@@ -761,8 +807,8 @@
 
   The pending number is a status, so that an undo is read out, and it can
   take the focus when the last change is undone. It says whether the changes
-  are saved as a file (see session/saved?)."
-  [{:keys [languages changes release merged-files] :as opts}]
+  are saved as a file or opened on GitHub (see session/mark-saved!)."
+  [{:keys [languages changes release merged-files on-github?] :as opts}]
   [:dl.changes-facts
    [:div
     [:dt (i18n/da-en languages "Udgivelse" "Release")]
@@ -779,11 +825,16 @@
         ;; a line break comes before these words, and not inside them
         [:<> ", "
          [:span.changes-facts__saved
-          (if (session/saved? opts)
-            (i18n/da-en languages "gemt som fil" "saved as a file")
-            (i18n/da-en languages
-              "ikke gemt som fil"
-              "not saved as a file"))]])]]]])
+          (cond
+            (not (session/saved? opts)) (i18n/da-en languages
+                                          "ikke gemt som fil"
+                                          "not saved as a file")
+            on-github? (i18n/da-en languages
+                         "åbnet på GitHub"
+                         "opened on GitHub")
+            :else (i18n/da-en languages
+                    "gemt som fil"
+                    "saved as a file"))]])]]]])
 
 (defn discard-button
   "A button that removes all pending changes from the list, for a reader

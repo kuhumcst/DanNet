@@ -53,10 +53,10 @@
 
 (defn work
   "The pending work in `session`: its changes, with the places and the labels
-  that go with them, the changes that were last saved as a file and the
-  name of that file."
+  that go with them, the changes that were last saved as a file, the name
+  of that file and whether it was opened on GitHub."
   [session]
-  (select-keys session [:changes :nodes :labels :saved :saved-as]))
+  (select-keys session [:changes :nodes :labels :saved :saved-as :on-github?]))
 
 (defn saved?
   "Are the pending changes in `session` the ones that were last saved as a
@@ -66,9 +66,14 @@
 
 (defn mark-saved!
   "Keep the pending changes of the session as the ones that are saved as
-  the file with the `name`."
-  [name]
-  (swap! app/session #(assoc % :saved (:changes %) :saved-as name)))
+  the file with the `name`. With `on-github?`, the file was opened on GitHub
+  as a new file and not saved by the browser."
+  ([name]
+   (mark-saved! name false))
+  ([name on-github?]
+   (swap! app/session #(assoc % :saved (:changes %)
+                                :saved-as name
+                                :on-github? on-github?))))
 
 (defn merged-file
   "The name of the file that the pending changes in `session` were saved

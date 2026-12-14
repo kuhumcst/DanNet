@@ -55,6 +55,16 @@
   []
   (some? (:changes @dannet-opts)))
 
+(defn changes-repository
+  "The address of the changes repository on GitHub that the site fetches its
+  merged file from, e.g. https://github.com/kuhumcst/DanNet-changes. Returns
+  nil when the :changes option is the path of a file or isn't set (see
+  dannet-opts)."
+  []
+  (let [address (:changes @dannet-opts)]
+    (when (repository/merged-url address)
+      address)))
+
 (defn with-merged
   "The db map `dannet` with the changes of the `merged` map made on top in
   memory, with the schemas of `schema-uris` for inference (see

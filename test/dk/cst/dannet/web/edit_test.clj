@@ -141,13 +141,16 @@ dn:word-1 rdfs:label \"hund\" ."))
             "and makes one with a base")))))
 
 (deftest changes-page
-  (let [content (fn [problem]
+  (let [opts    {:changes "https://github.com/o/r"}
+        content (fn [problem]
                   (with-redefs [instance/merged-view    (atom {:db site})
-                                instance/merged-problem (atom problem)]
+                                instance/merged-problem (atom problem)
+                                instance/dannet-opts    (atom opts)]
                     (:content ((:enter edit/changes-ic) {:request {}}))))]
     (is (= {:release        "2000-01-01"
             :merged-files   [{:name "2000-02-01T1000-plural.edn" :changes 1}]
-            :merged-problem nil}
+            :merged-problem nil
+            :repository     (:changes opts)}
            (dissoc (content nil) :languages))
         "the page says which release and which merged files the site shows")
     (is (= "It is for another release"
