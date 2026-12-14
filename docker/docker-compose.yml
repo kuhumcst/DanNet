@@ -22,6 +22,10 @@ services:
       - ${DANNET_DB}:/etc/dannet/db
       - ${DANNET_BOOTSTRAP}:/etc/dannet/bootstrap
       - ${DANNET_EXPORT}:/etc/dannet/export
+    environment:
+      # This turns the editor on. The site fetches the merged changes from
+      # this repository (see "Running the Editor" in the README).
+      - DANNET_CHANGES=https://github.com/kuhumcst/DanNet-changes
     ports:
       - "3456:3456"
 

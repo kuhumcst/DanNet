@@ -3,8 +3,8 @@
 This is a plan for the next step of phase 3 of the DanNet editor. It was
 written on 8 December 2026 and extended the day after. Steps 1 and 2 were
 built on 9 and 10 December 2026. Of step 3, the two views in one server were
-built on 11 December 2026, and fetching the merged file from GitHub is not
-built yet. A trial ran the jar on Java 21 on 14 December 2026.
+built on 11 December 2026, and fetching the merged file from GitHub on 14
+December 2026. A trial ran the jar on Java 21 that day too.
 
 A change to DanNet is proposed as a change file, checked, and merged in the
 changes repository (see [the direction of phase 3](/doc/editor-phase-3-direction.md)).
@@ -757,11 +757,28 @@ senses don't give. The merged changes touch two of them, "måne" and "sol",
 so edit mode shows the new label for those two and the old one for the
 other 201. The next release writes all of them.
 
+Built on 14 December 2026:
+
+- **A site fetches the merged file from GitHub** when `DANNET_CHANGES` is
+  the address of the changes repository, e.g.
+  `https://github.com/kuhumcst/DanNet-changes`, which has been public since
+  that day. It reads the file as the main branch has it, without a clone
+  and without git, so a history that is reset can't break it. GitHub serves
+  a copy that is up to five minutes old. The path of a file works as before.
+- **A fetch that fails changes nothing.** The site keeps the merged view
+  that it has, says why on the changes page, and tries again a minute
+  later.
+- **A visitor has to turn the editor on.** The pencil only shows in a
+  browser where the checkbox on the privacy page is ticked, which sets the
+  `show-editor` cookie. Edit mode needs that cookie too. The page says what
+  the browser stores then. This keeps the editor out of the way of readers
+  and protects nothing: the editor's routes answer everyone, since they
+  only read.
+
 What this leaves:
 
 - **The scores of the SPARQL similarity functions come from the release in
   edit mode too.** A function isn't told which query it runs in.
-- **Fetching the merged file from GitHub,** below.
 
 The list of the whole step:
 

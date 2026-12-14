@@ -14,8 +14,9 @@
 
 (def default-state
   "The user's state before any page is shown. The preferences (languages,
-  full-screen, edit mode, detail level) come from the page: the client takes
-  them from the first page, the server from each request. The :changes are
+  full-screen, the editor, edit mode, detail level) come from the page:
+  the client takes them from the first page, the server from each request.
+  The :changes are
   the pending changes of an editor (see dk.cst.dannet.change), the :nodes
   are the places of the blank nodes that they change, and the :labels are
   those of the resources in the changes, for a page that doesn't have them.
@@ -30,6 +31,7 @@
    :search       {:completion {}
                   :s          ""}
    :full-screen  false
+   :show-editor  false
    :edit-mode    false
    :changes      []
    :nodes        {}

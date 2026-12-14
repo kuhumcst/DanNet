@@ -11,7 +11,8 @@
             [dk.cst.dannet.web.ui.rdf :as rdf]
             [dk.cst.dannet.web.ui.relations :as rels]
             [dk.cst.dannet.web.ui.sparql :as sparql]
-            [dk.cst.dannet.web.ui.error :as error]))
+            [dk.cst.dannet.web.ui.error :as error]
+            [dk.cst.dannet.web.ui.edit.session :as session]))
 
 ;; TODO: superfluous DN:A4-ark http://localhost:3456/dannet/data/synset-48300
 ;; TODO: empty synset http://localhost:3456/dannet/data/synset-47272
@@ -56,12 +57,52 @@
       [:<> "overvej at bruge " [:a {:href prefix/sparql-path} "SPARQL"] " til avancerede søgninger"]
       [:<> "consider using " [:a {:href prefix/sparql-path} "SPARQL"] " for advanced queries"])]])
 
+(rum/defc editor-switch
+  "The section of the privacy page about the editor: a text on what the
+  browser stores, and a checkbox that turns the editor on and off. The
+  checkbox is ticked while the browser shows the editor in `opts`.
+
+  Nothing else on the site shows the editor until the checkbox is ticked."
+  [{:keys [languages show-editor] :as opts}]
+  [:section
+   [:h2 (i18n/da-en languages "Redigering" "Editing")]
+   [:p (i18n/da-en languages
+         (str "DanNet har en editor, hvor du kan foreslå ændringer i"
+              " dataene. Den er skjult indtil du slår den til her.")
+         (str "DanNet has an editor for proposing changes to the data. It"
+              " is hidden until you turn it on here."))]
+   [:p (i18n/da-en languages
+         (str "Når editoren er slået til, lagres der mere lokalt i din"
+              " browser end for andre besøgende: editorens indstillinger og"
+              " de ændringer du laver. Ændringerne bliver i din browser"
+              " indtil du fjerner dem. De sendes til serveren når de"
+              " tjekkes, men lagres ikke der.")
+         (str "With the editor on, more is stored locally in your browser"
+              " than for other visitors: the editor's settings and the"
+              " changes that you make. The changes stay in your browser"
+              " until you remove them. They are sent to the server when"
+              " they are checked, but aren't stored there."))]
+   [:p
+    [:label
+     [:input {:type      "checkbox"
+              :checked   show-editor
+              :on-change #(session/toggle-editor!)}]
+     " "
+     (i18n/da-en languages
+       "Vis editoren i denne browser"
+       "Show the editor in this browser")]]])
+
 (rum/defc markdown
-  [{:keys [languages content] :as opts}]
+  "The page of the Markdown document in `opts`. Its :content is a map of
+  language to Hiccup. On a site with the editor, the privacy page also gets
+  the section about the editor (see editor-switch)."
+  [{:keys [languages content document editor?] :as opts}]
   (let [lang   (first (filter content languages))
         hiccup (get content lang)]
     [:article.document {:lang lang}
-     hiccup]))
+     hiccup
+     (when (and editor? (= document "privacy"))
+       (editor-switch opts))]))
 
 (defn- grouped-tables
   "An article with a table per group in `groups`, each a [key title desc

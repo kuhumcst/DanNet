@@ -8,8 +8,10 @@
 (deftest editor-controls
   (let [html (fn [opts]
                (rum/render-static-markup (header/controls opts false)))]
-    (is (str/includes? (html {:languages ["en"] :editor? true})
+    (is (str/includes? (html {:languages   ["en"]
+                              :editor?     true
+                              :show-editor true})
                        "edit-mode-switch")
-        "a site with the editor has the switch of edit mode")
-    (is (= "" (html {:languages ["en"]}))
-        "and a site without it adds nothing to the header")))
+        "a browser that shows the editor has the switch of edit mode")
+    (is (= "" (html {:languages ["en"] :editor? true}))
+        "and one that doesn't gets nothing in its header")))

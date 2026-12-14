@@ -164,20 +164,25 @@ Most changes can be tried in the REPL without restarting the web service. Run th
 
 ### Running the Editor
 
-The [editor](doc/editor.md) is turned off by default. It needs the changes that have been merged since the last release, which are stored in a separate repository: [kuhumcst/DanNet-changes](https://github.com/kuhumcst/DanNet-changes) (private for now).
+The [editor](doc/editor.md) is turned off by default. It needs the changes that have been merged since the last release, which are stored in a separate repository: [kuhumcst/DanNet-changes](https://github.com/kuhumcst/DanNet-changes).
 
-1. Clone it, e.g. next to your DanNet checkout:
+1. Start the nREPL with the `DANNET_CHANGES` environment variable set to the address of that repository:
    ```shell
-   git clone https://github.com/kuhumcst/DanNet-changes.git ../DanNet-changes
+   DANNET_CHANGES=https://github.com/kuhumcst/DanNet-changes clojure -M:nrepl
    ```
-2. Start the nREPL with the `DANNET_CHANGES` environment variable pointing to the `merged.edn` file in the clone:
-   ```shell
-   DANNET_CHANGES=../DanNet-changes/merged.edn clojure -M:nrepl
-   ```
+2. Open the privacy page of the site (`/dannet/page/privacy`) and tick "Show the editor in this browser". Entry pages then have a pencil button.
 
 The web application now has an edit mode. With edit mode on, every page, search and SPARQL query includes the merged changes. With edit mode off, the site shows the release. The merged changes are applied in memory, so the database itself isn't modified.
 
-The site checks the file when it starts and once a minute after that, so new changes show up shortly after you pull them.
+The site fetches `merged.edn` from the repository when it starts and once a minute after that. GitHub serves a copy that can be a few minutes old, so a merge shows up a little later.
+
+`DANNET_CHANGES` can also be the path of a `merged.edn` file, e.g. in a clone of the repository where you try something out:
+
+```shell
+DANNET_CHANGES=../DanNet-changes/merged.edn clojure -M:nrepl
+```
+
+The site then checks that file once a minute, so new changes show up shortly after you pull them.
 
 The exports and the statistics describe a release. They read the site's own database (`@instance/db`), which never includes the merged changes.
 

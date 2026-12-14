@@ -11,12 +11,20 @@ The pencil button in the header of an entry page turns edit mode on and off
 by setting the `edit-mode` cookie. The button, the cookie and the routes
 under `/dannet/edit/` (see [web.edit](/src/main/dk/cst/dannet/web/edit.clj))
 only work when the editor is turned on, i.e. when the `DANNET_CHANGES`
-environment variable points to the `merged.edn` file of the changes
-repository (see [Running the Editor](/README.md#running-the-editor)). This
+environment variable names the changes repository or its `merged.edn` file
+(see [Running the Editor](/README.md#running-the-editor)). This
 is checked by `editor?` in
 [web.instance](/src/main/dk/cst/dannet/web/instance.clj). The one exception
 is the route that checks a change file, which is always available (see
 "Checking and saving").
+
+A site with the editor still hides it from a visitor. The pencil button only
+shows in a browser where the checkbox on the privacy page is ticked, which
+sets the `show-editor` cookie. Next to the checkbox, the page says what the
+browser stores once the editor is on. Without that cookie the `edit-mode`
+cookie does nothing (see `shows-editor?` in
+[web.response](/src/main/dk/cst/dannet/web/response.clj)). The routes under
+`/dannet/edit/` answer either way, since they only read.
 
 In edit mode, an entry page shows each of its sections as a table. A row
 with a value that you can edit shows its values as fields. Every other row is
