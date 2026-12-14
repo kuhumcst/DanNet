@@ -298,6 +298,10 @@
                      (conj o)))))
        (distinct)))
 
+;; TODO: the check of a large removal is slow, e.g. about 47 s for
+;; dn:synset-43760, where 10,553 resources lose a value. It could skip a
+;; resource that only loses a reference by a property that no rule can miss,
+;; but that changes what the check promises.
 (defn validate-changes
   "Validate the `changes` to the dn: graph of `db`, a db of a Dataset,
   against the editorial shapes, without writing anything, in a read

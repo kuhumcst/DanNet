@@ -172,6 +172,9 @@ dns:LexicalSenseShape a sh:NodeShape ;
     sh:property dns:LexicalSenseShape-label ,
                 dns:LexicalSenseShape-inScheme .
 
+## TODO: should a label have one text per language (sh:uniqueLang)? Every
+## labelled resource in dn: follows that but dn:sense-98003672-i2, which has
+## two Danish labels.
 dns:LexicalSenseShape-label a sh:PropertyShape ;
     sh:path rdfs:label ;
     sh:minCount 1 ;

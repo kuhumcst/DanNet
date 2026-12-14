@@ -67,6 +67,8 @@
   [changes s properties pairs]
   (let [p->vs (update-vals (group-by first pairs) #(map second %))
         moves (change/moves changes s)
+        ;; TODO: a locked value that points to one of these isn't marked,
+        ;; e.g. the inherited mark of another synset.
         gone  (change/unreferenced changes)]
     (for [p    properties
           :let [{:keys [added retracted replaced]

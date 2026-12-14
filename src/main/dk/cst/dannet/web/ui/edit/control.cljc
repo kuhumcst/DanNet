@@ -74,6 +74,9 @@
     (i18n/da-en languages da en)
     lang))
 
+;; TODO: a tag could also be typed with the text, e.g. hund@en, and a text
+;; may need a third language at some point, e.g. a Latin name. A free tag
+;; would need a check against BCP 47.
 (defn lang-select
   "A dropdown of the languages `langs` in a table with `opts`, which shows
   `lang` as the tag of a text, or that a language can be added. It calls

@@ -318,6 +318,9 @@
     ;; each part becomes the whole, which is then kept once
     (remove empty? (distinct (map whole changes)))))
 
+;; TODO: the :where of a change pins every value of its node, so an accepted
+;; change to another value of the node makes the change stale. It could pin
+;; the values only when the property holds several nodes.
 (defn locate-nodes
   "The pending `changes` as they can be applied, when `nodes` is a map of the
   label of each blank node in them to its place.
@@ -422,6 +425,8 @@
 
 ;; An edit made twice is made once, so that a field which enters its value
 ;; twice, e.g. on Enter and again as it loses the focus, leaves one change.
+;; TODO: should a keyword and the same IRI in angle brackets count as one
+;; value here? They are compared as they are written.
 
 (defn with-change
   "The pending `changes` with the `change` made, once: as a change of its

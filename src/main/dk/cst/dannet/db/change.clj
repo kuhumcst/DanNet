@@ -84,6 +84,9 @@
   (let [held    (fn [x p] (map peek (theo/triples g [x p '_])))
         ids     (distinct (tree-seq some? #(mapcat (partial held %) links) id))
         gone    (set ids)
+        ;; TODO: an orphan is found from the data alone. A word whose other
+        ;; sense is already pending removal isn't offered when its last
+        ;; sense goes, and the check reports it afterwards.
         orphans (distinct (for [x       ids
                                 [h p _] (theo/triples g ['_ '_ x])
                                 :when   (and (contains? links p)
@@ -97,6 +100,10 @@
                        (for [h orphans]
                          [h (own-parts g (conj gone h) [h] rules)]))))))
 
+;; TODO: the other graphs point to words, senses and synsets too, e.g. by
+;; owl:sameAs, dns:linkedSense and dns:linkedSynset, and senses have
+;; sentiments there. A change only writes to dn:, so those stay when an
+;; entry is removed, and the removal wizard doesn't mention them.
 (defn references
   "How many triples of other entries point to each of the entries `ids` in
   the graph `g`, by the `rules` (see removal-parts), when all of `ids` go: a
@@ -222,6 +229,9 @@
                              "is meant"))
                       {:change change :matches n})))))
 
+;; TODO: what a change unreferences is resolved when the change is made, so
+;; a release can retract more or fewer triples than the editor counted.
+;; Should the merge of a change file freeze the list?
 (defn resolve-change
   "The `change` as a plain change in `db`, with its ?variables and its new
   blank nodes as the `names` say, which are its bindings in `db` when none

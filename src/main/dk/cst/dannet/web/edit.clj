@@ -290,6 +290,8 @@
               (assoc-in [:response :headers "Retry-After"]
                         (str (quot time-limit 1000)))))})
 
+;; TODO: refuse a :base that is for another release than the site's. The
+;; check job would send the name of the release that the merged file has.
 (def check-ic
   "What the editorial shapes say about the changes in the body of the
   request, an EDN text as a change file has it (see

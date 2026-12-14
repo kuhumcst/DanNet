@@ -120,6 +120,9 @@
     :wn/example
     :lexinfo/partOfSpeech
     :lexinfo/senseExample
+    ;; TODO: lexinfo:dating and lexinfo:register of a sense belong next to
+    ;; the frequency. They are among the other properties now, and moving
+    ;; them changes the read pages of about 700 senses.
     :lexinfo/frequency
     :lexinfo/usageNote
     :dns/sentiment

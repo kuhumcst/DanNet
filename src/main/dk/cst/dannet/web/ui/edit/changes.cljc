@@ -527,6 +527,7 @@
                  "&value=" (prefix/url-encode text))]
     ;; Someone who isn't signed in goes through GitHub's sign-in page first,
     ;; which loses the text when the URL is over about 5000 characters.
+    ;; TODO: larger changes need a sign-in with GitHub in the editor (#226).
     (when (<= (count url) 4000)
       url)))
 
@@ -820,6 +821,8 @@
     [:dt (i18n/da-en languages "Ventende" "Pending")]
     [:dd
      [:span {:role "status" :tab-index -1}
+      ;; TODO: this counts edits and not the changes as they are submitted,
+      ;; so a new word with a part of speech counts as two.
       (count-text languages (count changes))
       (when (seq changes)
         ;; a line break comes before these words, and not inside them

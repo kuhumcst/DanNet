@@ -172,6 +172,9 @@ dns:EditorialConceptShape-lexfile a sh:PropertyShape ;
                "wn:lexfile must be a plain literal such as noun.animal, without a language."@en .
 
 ## Subjects come in Danish and English: 37188 literals of each (2026-11-12).
+## TODO: 390 synsets have several subjects in each language, and the Danish
+## and the English name of a subject are two loose texts. As resources with
+## one label per language, a synset could link to several of the 154 subjects.
 dns:EditorialConceptShape-subject a sh:PropertyShape ;
     sh:path dc:subject ;
     sh:languageIn ( "da" "en" ) ;
@@ -429,6 +432,10 @@ dns:EditorialConceptShape-gender a sh:PropertyShape ;
 ## synset has more than one sentiment, counting the 10792 synsets whose
 ## sentiment is in the DDS dataset, which also has neutral ones and a
 ## polarity value (2026-11-23).
+## TODO: decide whether a sentiment in dn: can be neutral, whether a synset
+## whose sentiment is in the DDS dataset can get one in dn: too, and whether
+## words and senses get sentiments of their own, as 7797 words and 11384
+## senses have in DDS.
 dns:EditorialConceptShape-sentiment a sh:PropertyShape ;
     sh:path dns:sentiment ;
     sh:maxCount 1 ;
@@ -510,6 +517,8 @@ dns:EditorialWordShape-canonicalForm a sh:PropertyShape ;
     sh:message "En opslagsform skal have én @da ontolex:writtenRep og højst én dns:stressedRep."@da ,
                "A canonical form must have a single @da ontolex:writtenRep, and at most one dns:stressedRep."@en .
 
+## TODO: should a word that COR already gives its inflected forms get an
+## other form? 139 of the 140 other forms in dn: are on multiword expressions.
 dns:EditorialWordShape-otherForm a sh:PropertyShape ;
     sh:path ontolex:otherForm ;
     sh:node dns:EditorialFormShape ;

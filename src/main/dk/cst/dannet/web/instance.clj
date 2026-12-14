@@ -65,6 +65,10 @@
     (when (repository/merged-url address)
       address)))
 
+;; TODO: the layer lacks the short label of a merged synset, and a merged
+;; synset comes last in a search, since the ranks come from a file of the
+;; release. The values that came from a merged change could also be marked,
+;; with a link to its pull request.
 (defn with-merged
   "The db map `dannet` with the changes of the `merged` map made on top in
   memory, with the schemas of `schema-uris` for inference (see

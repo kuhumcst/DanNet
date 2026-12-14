@@ -104,6 +104,8 @@
                          :on-click   on-click}
    text])
 
+;; TODO: ask first, or offer an undo. One click takes a new entry away with
+;; everything that was added to it, and nothing puts it back.
 (defn discard-entry-button
   "The button that takes the new entry with the `id` away as a whole, on a
   page with `opts`. Its `on-click` does that (see discard-entry!), and what
