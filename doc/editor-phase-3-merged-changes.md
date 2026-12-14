@@ -4,7 +4,7 @@ This is a plan for the next step of phase 3 of the DanNet editor. It was
 written on 8 December 2026 and extended the day after. Steps 1 and 2 were
 built on 9 and 10 December 2026. Of step 3, the two views in one server were
 built on 11 December 2026, and fetching the merged file from GitHub is not
-built yet.
+built yet. A trial ran the jar on Java 21 on 14 December 2026.
 
 A change to DanNet is proposed as a change file, checked, and merged in the
 changes repository (see [the direction of phase 3](/doc/editor-phase-3-direction.md)).
@@ -274,7 +274,8 @@ Three things follow:
 - **Merged changes cost no memory that can be measured,** and a reload
   leaves none behind. Nothing is written to disk. While a reload builds, it
   holds what the site keeps from its data twice, which was 125 MB more on
-  10 December 2026. That isn't tried with the 1500 MB of the public site.
+  10 December 2026. The trial of the jar ran reloads with the 1500 MB of
+  the public site (see step 3).
 
 ### A buffered db in Theophrastus
 
@@ -613,37 +614,82 @@ the REPL as the trial did, and read many pages from both. If they don't fit,
 the other way is a second hosted site for editing. It needs its own copy of
 the database, since two servers can't open the same one.
 
-Measured on 10 December 2026, before anything else in this step. A site was
-started on this computer with the settings of the public one: a heap of
+This was measured on 10 December 2026, before anything else in this step,
+on a site that was started from source with the heap of the public one. The
+heap in use was 485 MB with one view, 646 MB with two, and 793 MB with
+three, as during a reload. That fits, so the step was built.
+
+A trial on 14 December 2026 measured the jar that production will run. The
+image of `docker/dannet/Dockerfile` was built from commit `904cdc32`, so the
+site ran on Java 21 and was started by `start.sh` as it is: a heap of
 1500 MB, Jena's cache of goals limited to 32768, and no validation at the
-start (`--no-bootstrap`). The merged view was made beside the release from
-the REPL, and pages were read over HTTP, four at a time. The numbers are
-the heap that is still in use after a collection:
+start (`--no-bootstrap`). The container had 2 cores and 3.5 GB of memory,
+about what the public server has. The volume `dannet-trial-db` had a copy of
+a database that was built from source that day: its folder in `db/tdb2`,
+and `log.txt`.
 
-| State | Heap |
-| --- | --- |
-| One view, after the start | 485 MB |
-| One view, after 6200 pages | 508 MB |
-| Two views, after making the second | 646 MB |
-| Two views, after 6200 pages from the second | 640 MB |
-| Two views, both read at once | 646 MB |
-| Three views, as during a reload | 793 MB |
-| Two views, after the 100 largest pages, eight at a time | 686 MB |
+```bash
+docker build -f docker/dannet/Dockerfile -t dannet-trial .
+docker run --memory=3.5g --cpus=2 -p 3456:3456 \
+  -v dannet-trial-db:/etc/dannet/db \
+  -v "$PWD/bootstrap:/etc/dannet/bootstrap:ro" \
+  -v "$PWD/export:/etc/dannet/export:ro" \
+  dannet-trial
+```
 
-- **Two views fit.** The second view costs about 150 MB, and a reload about
-  150 MB more while the old and the new merged view both exist. The heap
-  doesn't grow with the number of pages read, since every cache has a
-  limit. The collector ran for 1 to 2 % of the time, and nothing ran out of
-  memory.
-- **Pages from the merged view were slower.** With one reader, a page that
-  wasn't cached took 17 ms from the release and 45 ms from the merged view
-  (the median of 300 synsets, in both orders). With four readers, 3100
-  pages took 43 seconds from the release and 174 from the merged view. The
-  cause is inference on top of the buffered db: reading every triple of
-  1500 synsets through inference took 1.6 seconds on the release and 7.5 on
-  the merged view, and 20 against 45 ms without inference. Only editors
-  read the merged view in this step, and the editing site of today has the
-  same speed.
+The site ran twice: without `DANNET_CHANGES`, as production will first run
+this code, and with `DANNET_CHANGES` naming the `merged.edn` of a mounted
+clone of the changes repository, which had 12 changes. Pages were read over
+HTTP, four at a time: 3100 synsets and 3100 words, spread evenly over their
+IDs. The jar allows one browser 400 pages a minute, so the reads used 50
+different `User-Agent` headers. The numbers are the heap that is still in
+use after a collection (with `jcmd` in the container: `GC.run` and then
+`GC.heap_info`):
+
+| State | Without `DANNET_CHANGES` | With `DANNET_CHANGES` |
+| --- | --- | --- |
+| After the start | 435 MB | 571 MB |
+| After 6200 pages, from each view | 482 MB | 615 MB |
+| After both views were read at once | | 613 MB |
+| After the 100 largest pages, eight at a time, from each view | 508 MB | 663 MB |
+| After the workflow run of the changes repository | 509 MB | |
+| The most during a reload | | 985 MB |
+| After 8 reloads | | 626 MB |
+
+- **Two views fit in the jar too.** The second view costs about 140 MB. A
+  reload needs the most: up to 985 MB, which leaves about 500 MB of the
+  heap. The 793 MB from source were three finished views. I measured the
+  985 MB while the site built the new view, so they include what the build
+  itself needs. Eight reloads left nothing behind.
+- **The site answered every page,** including 1000 from the merged view
+  during a reload. The collector ran for about 5 % of the time, and nothing
+  ran out of memory.
+- **The check works on a site without the editor.** Without
+  `DANNET_CHANGES`, the site answered `/dannet/edit/check`, and the other
+  routes of the editor answered 404. The local run of the workflows
+  (`test/workflows.bb` in the changes repository) passed every case against
+  it, with `904cdc32` as the commit in `deps.edn`. So the check job can ask
+  the public site as soon as this code is deployed there.
+- **A site starts in under a minute.** The first page was answered 10 to 15
+  seconds after the start. With merged changes, the site had made both
+  views and read their largest pages after about 50 seconds.
+- **A reload takes 10 to 18 seconds on the 2 cores,** going by the times in
+  the log, where the development computer needed 8. The site checks the
+  merged file once a minute, so a changed file showed in edit mode 45 to
+  110 seconds later.
+- **The container used all of its 3.5 GB** in the run without merged
+  changes: about 1.7 GB for the JVM, and the rest for the database's files,
+  which the kernel keeps in memory while there is room. With both views the
+  JVM had about 1.8 GB.
+- **Pages from the merged view were slower at first.** On 10 December 2026,
+  with one reader, a page that wasn't cached took 17 ms from the release and
+  45 ms from the merged view (the median of 300 synsets, in both orders).
+  With four readers, 3100 pages took 43 seconds from the release and 174
+  from the merged view. The cause is inference on top of the buffered db:
+  reading every triple of 1500 synsets through inference took 1.6 seconds on
+  the release and 7.5 on the merged view, and 20 against 45 ms without
+  inference. Only editors read the merged view in this step, and the editing
+  site of today has the same speed.
 - **The cause was the union graph of the buffered db.** It searched each of
   the eight named graphs in turn, where the database's own union graph makes
   one search, and inference makes many searches for one page. Two commits of
@@ -659,13 +705,13 @@ the heap that is still in use after a collection:
   12 ms from the release and 15 ms from the merged view for one reader, and
   the 3100 pages take 35 and 43 seconds with four readers (11 December
   2026). After the first commit alone they took 20 ms and 56 seconds. What
-  is left is a look at each of the eight buffers for every search.
-- **What the measurement doesn't cover.** It ran the code from source on
-  Java 26 and a computer with 48 GB of memory, where the public site runs a
-  jar on Java 21. The memory outside the heap, which the database's files
-  use, isn't in the numbers. A second view opens no database of its own, so
-  it adds little there. The merged file had 12 changes, and a larger one
-  makes the merged view larger.
+  is left is a look at each of the eight buffers for every search. On the 2
+  cores of the trial, 3100 pages took 86 seconds from the release and 112
+  from the merged view, once the database's files were in memory.
+- **What the trial doesn't cover.** It ran in Docker on a laptop, so its
+  times say little about the server. The merged file had 12 changes, and a
+  larger one makes the merged view larger. The pages were spread evenly over
+  the data, and real visits aren't.
 
 Built on 11 December 2026:
 
@@ -957,6 +1003,6 @@ site builds these structures in memory and leaves the folder alone.
 | Does the merged file become a map that names its files? | Yes, built on 9 December 2026. A plain change file is no longer a merged file. |
 | Where does the merged file get the name of its release? | From the newest folder in `released/`, built on 9 December 2026, with a folder for 2 October 2026. Moving the files at a release changes the name too, so it can't be forgotten. |
 | What sets off a new layer? | The site reads the merged file once a minute, built on 9 December 2026. No webhook (wrong turn 17). |
-| Do two views fit in the memory of the public site? | Yes, measured on 10 December 2026 (see step 3): about 650 MB of the 1500 MB heap, and about 800 MB during a reload. Pages from the merged view were two to four times slower, and take about a quarter longer than the release since two changes in Theophrastus. |
+| Do two views fit in the memory of the public site? | Yes, measured from source on 10 December 2026 and on the jar on 14 December 2026 (see step 3): about 660 MB of the 1500 MB heap at most, and up to 985 MB during a reload. Pages from the merged view were two to four times slower, and take a quarter to a third longer than the release since two changes in Theophrastus. |
 | What about release code that isn't a change file? | Leave it out of the layer, say so in the editor's line about what it works from, and prefer change files for anything an editor should see. |
-| When does the public site get the check route? | Not part of this plan. It needs this branch on `master`. |
+| When does the public site get the check route? | Not part of this plan. It needs this branch on `master`. The trial of the jar showed that the check answers on a site without the editor (see step 3). |
