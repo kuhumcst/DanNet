@@ -20,6 +20,16 @@
   #?(:cljs (.then (app/update-cookie! :edit-mode not)
                   #(when % (app/reload-page!)))))
 
+(defn toggle-editor!
+  "Toggle the `:show-editor` cookie, which says whether this browser shows
+  the editor. Turning the editor off turns edit mode off too, since only a
+  browser that shows the editor can be in edit mode."
+  []
+  #?(:cljs (do
+             (when (:edit-mode @app/session)
+               (app/update-cookie! :edit-mode (constantly false)))
+             (app/update-cookie! :show-editor not))))
+
 (defn remember-node!
   "Keep the `place` of the blank node with the `label` in the session. A
   change to the node is located by it when the changes are submitted (see

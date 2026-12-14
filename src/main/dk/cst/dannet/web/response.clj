@@ -35,11 +35,19 @@
   can't store it."
   "private, max-age=86400")
 
-(defn edit-mode?
-  "Is the browser that sent the `request` in edit mode? This is always false
-  on a site without the editor."
+(defn shows-editor?
+  "Does the browser that sent the `request` show the editor? A visitor turns
+  the editor on with the checkbox on the privacy page, which sets the
+  :show-editor cookie. This is always false on a site without the editor."
   [request]
   (boolean (and (instance/editor?)
+                (shared/get-cookie request :show-editor))))
+
+(defn edit-mode?
+  "Is the browser that sent the `request` in edit mode? This is always false
+  in a browser that doesn't show the editor (see shows-editor?)."
+  [request]
+  (boolean (and (shows-editor? request)
                 (shared/get-cookie request :edit-mode))))
 
 (defn cache-control
@@ -302,6 +310,7 @@
   [request data]
   (assoc data
     :full-screen (shared/get-cookie request :full-screen)
+    :show-editor (shows-editor? request)
     :edit-mode (edit-mode? request)
     :detail-level (or (shared/get-cookie request :detail-level)
                       :normal)))

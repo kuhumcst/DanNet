@@ -6,7 +6,8 @@
             [dk.cst.dannet.change :as change]
             [dk.cst.dannet.change.repository :as repository]
             [dk.cst.dannet.web.ui.edit.changes :as changes])
-  (:import [java.nio.file Files]
+  (:import [clojure.lang ExceptionInfo]
+           [java.nio.file Files]
            [java.nio.file.attribute FileAttribute]))
 
 (defn- with-dir
@@ -73,6 +74,36 @@
         (spit file (repository/merged-text merged))
         (is (= merged (repository/read-merged file)))
         (is (empty? (repository/places merged)))))))
+
+(deftest fetched-text
+  (with-dir {"merged.edn" "{:release \"første\"}"}
+    (fn [dir]
+      (let [url #(str (.toURI (io/file dir %)))]
+        (is (= "{:release \"første\"}" (repository/fetch (url "merged.edn")))
+            "the text at a URL, read as UTF-8")
+        (is (thrown-with-msg? ExceptionInfo
+                              #"missing\.edn couldn't be fetched: java\.io"
+                              (repository/fetch (url "missing.edn")))
+            "a URL with nothing behind it throws, and the message names it"))))
+  (is (thrown-with-msg? ExceptionInfo
+                        #"couldn't be fetched: java\.net\.ConnectException"
+                        (repository/fetch "http://localhost:1/merged.edn"))
+      "and so does a server that can't be reached"))
+
+(deftest merged-file-of-a-repository
+  (let [address "https://github.com/kuhumcst/DanNet-changes"
+        url     (str "https://raw.githubusercontent.com/kuhumcst/DanNet-changes"
+                     "/HEAD/merged.edn")
+        merged  {:release "2000-01-01" :files [] :changes []}]
+    (is (= url (repository/merged-url address))
+        "the merged file on the default branch of a GitHub repository")
+    (is (nil? (repository/merged-url "../DanNet-changes/merged.edn"))
+        "the path of a file isn't a repository")
+    (is (nil? (repository/merged-url (str address "/tree/main")))
+        "and neither is another page of one")
+    (with-redefs [repository/fetch {url (repository/merged-text merged)}]
+      (is (= merged (repository/read-merged address))
+          "the address of a repository reads as its merged file"))))
 
 (deftest places-of-changes
   (let [places (fn [& files]

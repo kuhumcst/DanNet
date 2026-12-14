@@ -6,13 +6,28 @@
             [dk.cst.dannet.web.instance :as instance]
             [dk.cst.dannet.web.response :as resp]))
 
+(deftest editor-of-a-browser
+  (let [shown #(:show-editor (resp/with-cookies {:cookies %} {}))
+        on    {"show-editor" {:value "true"}}]
+    (with-redefs [instance/editor? (constantly true)]
+      (is (true? (shown on)) "the cookie turns the editor on for a browser")
+      (is (false? (shown {"show-editor" {:value "false"}})))
+      (is (false? (shown {}))
+          "and a browser without the cookie doesn't show it"))
+    (with-redefs [instance/editor? (constantly false)]
+      (is (false? (shown on))
+          "and the cookie is ignored on a site without the editor"))))
+
 (deftest edit-mode-preference
   (let [edit-mode #(:edit-mode (resp/with-cookies {:cookies %} {}))
-        on        {"edit-mode" {:value "true"}}]
+        shown     {"show-editor" {:value "true"}}
+        on        (assoc shown "edit-mode" {:value "true"})]
     (with-redefs [instance/editor? (constantly true)]
       (is (true? (edit-mode on)) "the cookie turns edit mode on")
-      (is (not (edit-mode {"edit-mode" {:value "false"}})))
-      (is (not (edit-mode {})) "off without the cookie"))
+      (is (not (edit-mode (assoc shown "edit-mode" {:value "false"}))))
+      (is (not (edit-mode shown)) "off without the cookie")
+      (is (not (edit-mode {"edit-mode" {:value "true"}}))
+          "and in a browser that doesn't show the editor"))
     (with-redefs [instance/editor? (constantly false)]
       (is (not (edit-mode on))
           "the edit-mode cookie is ignored on a site without the editor"))))
@@ -29,7 +44,8 @@
   (is (not-any? #{"edit"} (resp/stylesheets false))))
 
 (deftest cache-control-of-a-response
-  (let [editing {:cookies {"edit-mode" {:value "true"}}}
+  (let [editing {:cookies {"show-editor" {:value "true"}
+                           "edit-mode"   {:value "true"}}}
         file    {:headers {"Last-Modified" "Thu, 12 Nov 2026 08:11:36 GMT"}}]
     (with-redefs [instance/editor? (constantly true)]
       (is (= "private, max-age=86400" (resp/cache-control {} {}))

@@ -17,7 +17,7 @@
             [dk.cst.dannet.change :as change]
             [dk.cst.dannet.prefix :as prefix])
   (:import [clojure.lang ExceptionInfo]
-           [java.io File]
+           [java.io File IOException]
            [java.net URI]
            [java.time Duration]
            [java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers
@@ -72,6 +72,29 @@
        (str/replace (change/file-text changes) "\n" "\n ")
        "}"))
 
+(defn merged-url
+  "The URL of the merged file in the changes repository at `address`, on its
+  default branch. Returns nil when `address` isn't a repository on GitHub,
+  e.g. https://github.com/kuhumcst/DanNet-changes, as the path of a file
+  isn't."
+  [address]
+  (when-let [[_ repository] (re-matches #"https://github\.com/([\w.-]+/[\w.-]+)"
+                                        (str address))]
+    (str "https://raw.githubusercontent.com/" repository "/HEAD/merged.edn")))
+
+(defn fetch
+  "The text at `url`. Throws with a message that names the URL when the
+  server answers with an error, can't be reached or times out."
+  [url]
+  (try
+    ;; A connection has no timeouts by default, so the site would wait
+    ;; forever for a server that doesn't answer.
+    (slurp (.getInputStream (doto (.openConnection (.toURL (URI. url)))
+                              (.setConnectTimeout 10000)
+                              (.setReadTimeout 20000))))
+    (catch IOException e
+      (throw (ex-info (str url " couldn't be fetched: " e) {:url url} e)))))
+
 (defn read-merged
   "The merged `file` as the map that merged makes. Throws when it isn't a
   merged file, with a message that names the file: a text that isn't a map
@@ -79,9 +102,14 @@
   have another number of changes than it holds.
 
   Throws too when the map or one of its :files has another key (see
-  change/assert-known)."
+  change/assert-known).
+
+  When `file` is the address of a changes repository on GitHub, this fetches
+  the repository's merged file (see merged-url)."
   [file]
-  (let [merged (change/try-read (slurp file))
+  (let [merged (change/try-read (if-let [url (merged-url file)]
+                                  (fetch url)
+                                  (slurp file)))
         {:keys [release files changes]} (when (map? merged) merged)]
     (if (and (string? release)
              (vector? files)

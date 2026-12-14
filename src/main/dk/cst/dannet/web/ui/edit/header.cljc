@@ -113,11 +113,11 @@
   "What the editor adds below the header of the page in `opts`: the controls
   of its entry, which a `locked?` resource of the data lacks (see
   entry-controls), and the link to the pending changes and the switch. A
-  site without the editor has none of them."
-  [{:keys [editor?] :as opts} locked?]
+  browser that doesn't show the editor has none of them."
+  [{:keys [show-editor] :as opts} locked?]
   [:<>
    (entry-controls opts locked?)
-   (when editor?
+   (when show-editor
      [:<>
       (pending-changes-link opts)
       (edit-mode-switch opts)])])

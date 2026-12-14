@@ -164,7 +164,8 @@
                                 instance/editor-view  (constantly merged)]
                     (:view ((:enter res/view-ic)
                             {:request {:cookies cookies}}))))
-        on      {"edit-mode" {:value "true"}}]
+        on      {"show-editor" {:value "true"}
+                 "edit-mode"   {:value "true"}}]
     (is (identical? release (view true {}))
         "a reader gets the release")
     (is (identical? merged (view true on))

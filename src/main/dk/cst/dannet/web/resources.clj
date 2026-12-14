@@ -995,6 +995,7 @@
               (when (not-empty md-pages)
                 (assoc ctx
                   :content {:languages languages
+                            :document  document
                             :content   md-pages}
                   :page-meta {:title (->> (filter md-pages languages)
                                           (first)

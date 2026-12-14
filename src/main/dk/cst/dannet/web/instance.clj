@@ -37,8 +37,11 @@
   "The options of the site, which are those of bootstrap/->dannet.
 
   Its :changes is the merged file of a changes repository, taken from the
-  DANNET_CHANGES environment variable. Without one, the site shows its
-  release and has no editor, and a release is built without merged changes."
+  DANNET_CHANGES environment variable. It is either the path of the file or
+  the address of the repository on GitHub. For an address, the site fetches
+  the file from GitHub (see repository/read-merged). Without one, the site
+  shows its release and has no editor, and a release is built without merged
+  changes."
   (atom {:db-type     :tdb2
          :db-path     "db/tdb2"
          :input-dir   (release/version-dir release/from)
