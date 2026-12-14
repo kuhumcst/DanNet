@@ -2,7 +2,7 @@
   "The pages of the SPARQL editor: which queries it pages through, what it
   leaves to a query's own LIMIT and OFFSET, and how the result cache and the
   choice of model treat them."
-  (:require [clojure.test :refer [deftest is]]
+  (:require [clojure.test :refer [deftest is testing]]
             [dk.cst.theophrastus :as theo]
             [dk.cst.theophrastus.endpoint :as endpoint]
             [dk.cst.dannet.web.sparql :as sparql])
@@ -54,12 +54,15 @@
   (doto (theo/db {:prefixes prefixes :transactional? false})
     (theo/transact! triples)))
 
-(def dbs
+(defn- ->dbs
   "A base model and an inference model, which alone knows what ex:c is."
-  (delay
-    (let [triples [[:ex/a :ex/p :ex/b] [:ex/a :ex/p :ex/c] [:ex/a :ex/p :ex/d]]]
-      {:base      (->db triples)
-       :inference (->db (conj triples [:ex/c :ex/p :ex/e]))})))
+  []
+  (let [triples [[:ex/a :ex/p :ex/b] [:ex/a :ex/p :ex/c] [:ex/a :ex/p :ex/d]]]
+    {:base      (->db triples)
+     :inference (->db (conj triples [:ex/c :ex/p :ex/e]))}))
+
+(def dbs
+  (delay (->dbs)))
 
 (defn- run
   "The number of rows, :has-more? and :inference? of the `query` on the page
@@ -87,6 +90,26 @@
   (is (= [0 nil true] (run "SELECT ?o { ex:a ex:p ?o } LIMIT 2" {}
                            :default-graph-uri ["http://example.org/g"]))
       "a graph that the db doesn't have"))
+
+(deftest result-cache-of-another-db
+  (sparql/reset-cache!)
+  (let [op      (-> {:query             "SELECT ?o { ex:a ex:p ?o }"
+                     :params            {}
+                     :default-graph-uri []
+                     :named-graph-uri   []}
+                    (endpoint/prepare {:prefixes prefixes})
+                    (sparql/page {}))
+        cached? (fn [db]
+                  (:cached? (sparql/run-cached db op {})))]
+    (is (not (cached? @dbs)))
+    (is (cached? @dbs) "a query comes from the cache the second time")
+    (let [other (->dbs)]
+      (is (not (cached? other))
+          "but not for another db, even one with the same data")
+      (testing "forgetting a db drops its results and keeps those of others"
+        (sparql/forget! other)
+        (is (not (cached? other)))
+        (is (cached? @dbs))))))
 
 (deftest auto-inference
   (sparql/reset-cache!)

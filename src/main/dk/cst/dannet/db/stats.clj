@@ -528,6 +528,7 @@
   counts, the base union graph for the links to other datasets, and the
   inference graph for the navigable relations."
   [{:keys [dataset base inference] :as dannet}]
+  (release/assert-no-merged-changes dannet)
   (let [dn        (theo/named-graph dataset prefix/dn-graph)
         edges     (relation-edges dn)
         synsets   (->> (theo/q dn op/synsets)
@@ -630,6 +631,7 @@
   release in `dir`, and the origin of the current links of the live db map
   `dannet`; see legacy-link-outcomes and link-origins."
   [dir {:keys [dataset base] :as dannet}]
+  (release/assert-no-merged-changes dannet)
   (let [rows    (->> (read-legacy-rows (io/file dir "relations.csv"))
                      (filter (comp cross-lingual-relations second)))
         oewn    (oewn-synsets-by-ili base)
@@ -898,6 +900,7 @@ include them.
   ([dannet]
    (export-relation-mapping! dannet "doc/relation-mapping.md" legacy-dir))
   ([{:keys [dataset inference] :as dannet} f legacy-dir]
+   (release/assert-no-merged-changes dannet)
    (let [rows     (read-legacy-rows (io/file legacy-dir "relations.csv"))
          dn       (theo/named-graph dataset prefix/dn-graph)
          outcomes (relation-outcomes (inverse-relations inference) rows

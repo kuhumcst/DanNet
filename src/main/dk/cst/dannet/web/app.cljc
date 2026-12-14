@@ -14,12 +14,28 @@
 
 (def default-state
   "The user's state before any page is shown. The preferences (languages,
-  full-screen, detail level) come from the page: the client takes them from
-  the first page, the server from each request."
+  full-screen, edit mode, detail level) come from the page: the client takes
+  them from the first page, the server from each request. The :changes are
+  the pending changes of an editor (see dk.cst.dannet.change), the :nodes
+  are the places of the blank nodes that they change, and the :labels are
+  those of the resources in the changes, for a page that doesn't have them.
+  The :check is what the server last said about the changes, and the
+  :references are how many triples point to what the changes unreference.
+  The :saved are the changes as they were when they were last saved as a
+  file, and :saved-as is the name of that file. The browser's storage holds
+  a copy of the changes. The session is
+  :kept? once the copy is taken up, and :not-stored? and :unusable say what
+  went wrong with it (see ui.edit.session)."
   {:languages    nil
    :search       {:completion {}
                   :s          ""}
    :full-screen  false
+   :edit-mode    false
+   :changes      []
+   :nodes        {}
+   :labels       {}
+   :saved        nil
+   :saved-as     nil
    :detail-level :normal
    :section      {:semantic {:display {:diagram-mode :radial}}}})
 
@@ -178,15 +194,66 @@
              (.catch #(when-not (= "AbortError" (.-name %))
                         (throw %))))))
 
+     ;; The requests that store a cookie, by its key. They aren't in `fetches`,
+     ;; which a navigation aborts: the session would then show a cookie that
+     ;; the browser never got.
+     (defonce cookie-requests
+       (atom {}))
+
      (defn update-cookie!
-       "Apply `f` to cookie at key `k`, storing the result in the session."
+       "Apply `f` to cookie at key `k`, storing the result in the session.
+       Returns a promise of the server's response, which sets the cookie in
+       the browser, or of nil when a later update of the cookie took its
+       place.
+
+       If the request fails, the session gets its old value back and the
+       promise is rejected."
        [k f]
-       (let [url "/cookies"
-             v   (get (swap! session update k f) k)]
-         (.then (fetch! url {:method :put
-                             :body   {k v}})
-                #(clear-current-fetch url))
-         v))))
+       (let [old        (get @session k)
+             v          (get (swap! session update k f) k)
+             controller (new js/AbortController)]
+         (some-> (get @cookie-requests k) (.abort))
+         (swap! cookie-requests assoc k controller)
+         (-> (fetch/request "/cookies"
+                            {:method              :put
+                             :body                {k v}
+                             :transit-json-reader transit-reader
+                             :signal              (.-signal controller)})
+             (.then (fn [{:keys [status] :as response}]
+                      (when-not (<= 200 status 299)
+                        (throw (ex-info "The cookie wasn't stored"
+                                        {:status status})))
+                      response))
+             (.catch (fn [e]
+                       (when-not (= "AbortError" (.-name e))
+                         ;; unless a later update has changed it since
+                         (swap! session
+                                #(cond-> % (= v (get % k)) (assoc k old)))
+                         (throw e)))))))
+
+     (defn reload-page!
+       "Fetch the page at the current address again and show it in place of
+       the page on screen, at the same scroll position and with the focus
+       on the same element."
+       []
+       (let [focused js/document.activeElement
+             refocus #(js/requestAnimationFrame
+                        (fn []
+                          (when (= js/document.body js/document.activeElement)
+                            (.focus focused #js {:preventScroll true}))))]
+         (navigate-to (str js/location.pathname
+                           js/location.search
+                           js/location.hash)
+                      {:replace? true :keep-scroll? true})
+         ;; Showing a page takes the focus away (see the router). A page
+         ;; that is fetched is shown when its fetch is cleared.
+         (if (empty? @fetches)
+           (refocus)
+           (add-watch fetches ::refocus
+                      (fn [_ _ _ m]
+                        (when (empty? m)
+                          (remove-watch fetches ::refocus)
+                          (refocus)))))))))
 
 (defn toggle-full-screen!
   "Toggle the `:full-screen` cookie and scroll the content pane to the top, so

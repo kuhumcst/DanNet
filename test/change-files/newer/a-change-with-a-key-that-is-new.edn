@@ -1,0 +1,2 @@
+[{:add    #{[:dn/word-1 :rdfs/comment "x"]}
+  :rename {:dn/word-1 :dn/word-2}}]

@@ -23,7 +23,7 @@
 (def transit-version
   "The version of the Transit data that the frontend app reads, which it sends
   as the transit query parameter. It goes up whenever the format changes."
-  5)
+  6)
 
 (def theme
   ["#901a1e"
@@ -111,6 +111,12 @@
   "Memoised `sense-labels*`."
   #?(:clj  (memo/lru sense-labels* :lru/threshold 2000)
      :cljs (memoize sense-labels*)))
+
+(defn synset-label
+  "The label of a synset with the sense `labels`: the distinct labels sorted
+  and joined in braces, e.g. {hund_1§1; køter_§1}."
+  [labels]
+  (str "{" (str/join "; " (sort (distinct (map str labels)))) "}"))
 
 (def sense-label
   "On matches returns the vector: [s word rest-of-s sub mwe]."
@@ -340,6 +346,12 @@
   (and (coll? v)
        (not (map? v))))
 
+(defn values-of
+  "The values of a property as a collection, when `v` is what an entity has
+  for it: the collection itself, or the single value alone."
+  [v]
+  (if (multi-valued? v) v [v]))
+
 (defn unwrap
   "Unwrap a single-element coll, returning the `v` as-is if not a collection."
   [v]
@@ -351,7 +363,18 @@
   [x]
   (and (keyword? x)
        (= "rdf" (namespace x))
-       (str/starts-with? (name x) "_")))
+       (some? (re-matches #"_[1-9]\d*" (name x)))))
+
+(defn member-ordinal
+  "The N of the RDF container membership property `k`, e.g. 2 for :rdf/_2."
+  [k]
+  (parse-long (subs (name k) 1)))
+
+(def member-row
+  "The property of the row of members. The table folds the rdf:_N properties
+  of a container into this one row (see ui.table/fold-member-rows), and edit
+  mode makes its changes to those properties (see ui.edit.row/properties)."
+  :rdfs/member)
 
 (def label-keys-full
   "RDF properties checked for labels, preferring full/detailed labels first."

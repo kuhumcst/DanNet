@@ -6,9 +6,9 @@
   (:require [clojure.core.cache :as cache]
             [clojure.core.cache.wrapped :as cw]
             [clojure.string :as str]
-            [dk.cst.theophrastus.endpoint :as endpoint])
-  (:import [java.util.concurrent SynchronousQueue ThreadFactory
-                                  ThreadPoolExecutor TimeUnit]
+            [dk.cst.theophrastus.endpoint :as endpoint]
+            [dk.cst.theophrastus.txn :as txn])
+  (:import [java.util Collections Map WeakHashMap]
            [org.apache.jena.query Query]
            [org.apache.jena.sparql.core Var]
            [org.apache.jena.sparql.engine ResultSetStream]
@@ -27,22 +27,12 @@
 ;; so the queries run on pools with no queue, where the hard timeout of
 ;; endpoint/run holds (see txn/with-hard-timeout). A query that needs the
 ;; inference model gets a smaller pool, since its abandoned thread may run
-;; on for minutes. The threads are daemons, so they never keep the JVM from
-;; exiting, e.g. at the end of a test run.
-(defn- ->rejecting-executor
-  "A pool of `n` daemon threads with no queue, which rejects a call when all
-  its threads are busy."
-  [n]
-  (ThreadPoolExecutor. n n 0 TimeUnit/MILLISECONDS (SynchronousQueue.)
-                       (reify ThreadFactory
-                         (newThread [_ r]
-                           (doto (Thread. r) (.setDaemon true))))))
-
+;; on for minutes.
 (defonce query-executor
-  (->rejecting-executor 8))
+  (txn/executor 8 {:name "sparql"}))
 
 (defonce inference-query-executor
-  (->rejecting-executor 4))
+  (txn/executor 4 {:name "sparql-inference"}))
 
 (defn- paged?
   "Whether the editor pages through the results of the Query `q`: a SELECT
@@ -151,6 +141,26 @@
   (reset! result-cache
           (cache/ttl-cache-factory {} :ttl cache-ttl-ms)))
 
+;; The keys are weak, so that a token doesn't keep its db in memory.
+(defonce db-tokens
+  (Collections/synchronizedMap (WeakHashMap.)))
+
+(defn- db-token
+  "The object that stands for `db` in a cache key. It doesn't keep `db` in
+  memory, and two dbs never have the same one, unlike an identity hash."
+  [db]
+  (.computeIfAbsent ^Map db-tokens db (fn [_] (Object.))))
+
+(defn forget!
+  "Drop the results that were made from `db` from the result cache, e.g.
+  when the site stops showing `db` (see run-cached for the cache key)."
+  [db]
+  (let [token (db-token db)]
+    (swap! result-cache
+           (fn [results]
+             (reduce cache/evict results
+                     (filter #(identical? token (first %)) (keys results)))))))
+
 (defn- copy-result
   "The operation `op` with a fresh iterator over its ResultSetMem, which
   shares the rows of the cached one, so that concurrent reads are safe."
@@ -190,19 +200,19 @@
   "The operation `op` run on `db` as run-on-chosen-model does, with the
   `opts` of endpoint/run, through the result cache.
 
-  The cache key is what the result depends on: the query as Jena writes it,
-  which the page has already restricted, the inference parameter and the
-  graphs of the request. The row that a page looks ahead by is trimmed after
-  the cache, so that a page and a query with the same LIMIT share a result.
-  An :error isn't cached, and the result has :cached? when it came from the
-  cache.
+  The cache key is what the result depends on: the `db`, the query as Jena
+  writes it, which the page has already restricted, the inference parameter
+  and the graphs of the request. The row that a page looks ahead by is
+  trimmed after the cache, so that a page and a query with the same LIMIT
+  share a result. An :error isn't cached, and the result has :cached? when
+  it came from the cache.
 
   A query that isn't in the cache counts against the max-client-queries of
   the :client of `op`, and gets an :error of 429 when there are too many."
   [db {:keys [^Query sparql params default-graph-uri named-graph-uri client]
        :as   op} opts]
-  (let [k       [(.serialize sparql) (:inference params)
-                 default-graph-uri named-graph-uri]
+  (let [k       [(db-token db) (.serialize sparql)
+                 (:inference params) default-graph-uri named-graph-uri]
         cached? (cache/has? @result-cache k)]
     (if-not (or cached? (acquire! client))
       (assoc op :error {:status  429

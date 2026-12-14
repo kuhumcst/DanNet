@@ -10,7 +10,12 @@
             [reitit.frontend.easy :as rfe]
             [reitit.frontend.history :as rfh]
             [taoensso.telemere :as t]
+            [dk.cst.dannet.change :as change]
+            [dk.cst.dannet.entry :as entry]
+            [dk.cst.dannet.prefix :as prefix]
+            [dk.cst.dannet.shared :as shared]
             [dk.cst.dannet.web.ui :as ui]
+            [dk.cst.dannet.web.ui.edit.session :as session]
             [dk.cst.dannet.web.ui.error :as error :include-macros true]
             [dk.cst.dannet.web.ui.page :as page]
             [dk.cst.dannet.web.app :as app]))
@@ -75,12 +80,17 @@
 ;; The scroll position of the page content is kept in the state of each
 ;; history entry. New entries have none, so a new page starts at the top, while
 ;; going back or forward returns to where the page was left.
+(defn- stored-scroll
+  "The scroll position stored in the current history entry, or nil."
+  []
+  (some-> js/window.history.state .-scroll))
+
 (defn- restore-scroll!
   "Scroll the page content to the position stored in the current history
   entry, or to the top when there is none."
   []
   (when-let [content (js/document.getElementById "content")]
-    (.scroll content #js {:top (or (some-> js/window.history.state .-scroll) 0)})))
+    (.scroll content #js {:top (or (stored-scroll) 0)})))
 
 (def save-scroll-soon!
   (gfn/debounce app/save-scroll! 150))
@@ -165,7 +175,10 @@
       (app/navigate-to redirect {:replace? replace?})
       (js/window.location.replace redirect))
     (do
-      (set! js/document.title title)
+      ;; The server sends no title for a page that doesn't exist, so the tab
+      ;; gets the title of the not-found page.
+      (set! js/document.title
+            (or title (page/not-found-title (:languages @app/session))))
       (reset! current-page (assoc page :path path))
 
       ;; Ensure that the search overlay closes when clicking 'back'.
@@ -176,12 +189,14 @@
 
       ;; Re-enable scroll-to-id (SPAs tend to break this feature). The id is
       ;; looked up directly, since ids such as what-is-sparql? are not valid
-      ;; CSS selectors.
-      (when-let [elem-with-id (some-> js/window.location.hash
-                                      (subs 1)
-                                      (not-empty)
-                                      (js/decodeURIComponent)
-                                      (js/document.getElementById))]
+      ;; CSS selectors. A stored scroll position comes first, so going back
+      ;; to a page or reloading it returns to where it was left.
+      (when-let [elem-with-id (when-not (stored-scroll)
+                                (some-> js/window.location.hash
+                                        (subs 1)
+                                        (not-empty)
+                                        (js/decodeURIComponent)
+                                        (js/document.getElementById)))]
         (.scrollIntoView elem-with-id))
 
       ;; Large Synset entities have truncated semantic relations on
@@ -198,10 +213,44 @@
                                :data {:languages (or (:languages @app/session)
                                                      ["en" nil "da"])}})))
 
+(defn- fetch-page!
+  "Fetch `url` with `params` and show the page at `path` that `->page` makes
+  of the body of the answer."
+  [path query-params url params ->page]
+  (-> (app/fetch! url {:query-params params})
+      ;; An aborted fetch resolves to nil; the navigation that aborted it
+      ;; shows its own page.
+      (.then (fn [response]
+               (when-let [{:keys [body]} response]
+                 (app/clear-current-fetch url)
+                 (when (current? path)
+                   (show-page! path query-params (->page body))))))
+      (.catch (fn [err]
+                (app/clear-current-fetch url)
+                (t/log! {:level :error
+                         :error err
+                         :data  {:path path}}
+                        "Page fetch failed")
+                (when (current? path)
+                  (show-error!))))))
+
+(defn- new-entry
+  "The new entry that `path` is the page of, as a map of its temporary :id
+  and its :class in the pending changes, or nil when it is the page of
+  something else. The class is nil when no change makes the entry any more."
+  [path]
+  (let [id (prefix/->resource (str prefix/site-root path))]
+    (when (change/temporary? id)
+      {:id    id
+       :class (-> (entry/entity (:changes @app/session) id)
+                  (:rdf/type)
+                  (shared/setify)
+                  (first))})))
+
 (defn on-navigate
   "The core frontend function; gets called on every path change and shows the
   page at the new path. The first page is embedded in the HTML; every later
-  page is fetched."
+  page is fetched, except the page of a new entry, which the browser makes."
   [{:keys [path query-params] :as m}]
   ;; Abort in-flight fetches from previous pages to prevent race conditions
   ;; that cause queued pages to load unexpectedly in quick succession.
@@ -210,23 +259,31 @@
   (if-let [page @embedded]
     (do
       (reset! embedded nil)
-      (show-page! path query-params page))
-    (-> (app/fetch! path {:query-params query-params})
-        ;; An aborted fetch resolves to nil; the navigation that aborted it
-        ;; shows its own page.
-        (.then (fn [response]
-                 (when-let [{:keys [body]} response]
-                   (app/clear-current-fetch path)
-                   (when (current? path)
-                     (show-page! path query-params body)))))
-        (.catch (fn [err]
-                  (app/clear-current-fetch path)
-                  (t/log! {:level :error
-                           :error err
-                           :data  {:path path}}
-                          "Page fetch failed")
-                  (when (current? path)
-                    (show-error!)))))))
+      (show-page! path query-params page)
+      ;; The server has no page for a new entry, so its first page is
+      ;; empty. The browser makes the page once it has the pending changes.
+      (when (new-entry path)
+        (session/when-kept! #(on-navigate m))))
+    (let [{:keys [id class] :as entry} (new-entry path)]
+      (cond
+        (nil? entry)
+        (fetch-page! path query-params path query-params identity)
+
+        ;; a new entry that was taken away has no page, e.g. after going
+        ;; back to it, so the changes page is shown in its place
+        (nil? class)
+        (app/navigate-to prefix/changes-path {:replace? true})
+
+        ;; The server has no such entry, so it is only asked for what the
+        ;; editor reads from the shapes of the class, and the page is made
+        ;; from the pending changes.
+        :else
+        (fetch-page! path query-params
+                     prefix/entry-path {:class (prefix/kw->qname class)}
+                     (fn [body]
+                       {:page  :entity
+                        :title (prefix/kw->qname id)
+                        :data  (entry/page-data id (:data body))}))))))
 
 (defn init!
   "Set up the Reitit router. This also starts the rendering loop by calling

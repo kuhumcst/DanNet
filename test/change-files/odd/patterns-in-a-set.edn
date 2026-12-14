@@ -1,0 +1,1 @@
+[{:where #{[:dn/word-1 :ontolex/canonicalForm ?f]} :add #{[?f :rdfs/label "x"]}}]

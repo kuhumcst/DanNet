@@ -6,6 +6,10 @@
             [dk.cst.dannet.web.i18n :as i18n]
             #?(:clj  [dk.cst.dannet.web.ui.error :as error]
                :cljs [dk.cst.dannet.web.ui.error :as error :include-macros true])
+            [dk.cst.dannet.web.ui.edit :as edit]
+            [dk.cst.dannet.web.ui.edit.control :as control]
+            [dk.cst.dannet.web.ui.edit.node :as node]
+            [dk.cst.dannet.web.ui.origin :as origin]
             [dk.cst.dannet.web.ui.rdf :as rdf]
             [dk.cst.dannet.web.ui.visualization :as viz]))
 
@@ -17,9 +21,7 @@
   "A table cell of an 'attr-val-table' containing the single value `v`, e.g. a
   literal or an inlined table (i.e. a blank RDF node)."
   [opts v]
-  [:td (cond-> (rdf/value-attrs v)
-         ;; fixes the alignment of a resource's prefix badge and link
-         (and (keyword? v) (not-empty (name v))) (assoc :class "attr-combo"))
+  [:td (rdf/lone-value-attrs v)
    (rdf/value opts v)])
 
 (defn display-cloud?
@@ -129,36 +131,61 @@
          (display-options-select opts v-count display-opts))])))
 
 (rum/defc attr-val-row
-  "A single row in the attribute-value table."
-  [{:keys [subject comments inherited inferred supplemented] :as opts}
+  "A row of the attribute-value table in `opts`: the property `k` and its
+  value `v`, shown by the `display-opts` of the row.
+
+  In edit mode, a row with a value that can be edited lists all its values
+  in fields, and any other row is faded, with a padlock that says why (see
+  edit/row-lock)."
+  [{:keys [subject comments inherited edit-mode constraints] :as opts}
    k v display-opts]
-  (let [inherited?    (get inherited k)
-        inferred?     (get inferred k)
-        supplemented? (get supplemented k)
+  (let [origins       (origin/row-origins opts k v)
+        inherited?    (get inherited k)
+        inferred?     (contains? origins :inferred)
+        supplemented? (contains? origins :supplemented)
         prefix        (if (keyword? k)
                         (some-> (namespace k) symbol)
                         k)
-        display-opt   (get-in @display-opts [subject k])
+        ;; edit mode lists the values of every row, so it has no word clouds;
+        ;; the empty string is the list option
+        display-opt   (if edit-mode
+                        ""
+                        (get-in @display-opts [subject k]))
         opts+attr-key (assoc opts
                         :attr-key k
-                        :display-opt display-opt)]
+                        :display-opt display-opt)
+        vs            (shared/values-of v)
+        {:keys [locked? why] edit-row? :edit?} (edit/row-lock opts k v)]
     [:tr (cond-> {:key (str k)}
            (keyword? k) (assoc :property (prefix/kw->qname k))
            inferred? (update :class conj "inferred")
            inherited? (update :class conj "inherited")
-           supplemented? (update :class conj "supplemented"))
+           supplemented? (update :class conj "supplemented")
+           locked? (update :class conj "locked"))
      [:td.attr-prefix
       (when inferred?
-        [:span.marker {:title (:inference comments)} "∴"])
+        (rdf/marker "∴" (:inference comments)))
       (when inherited?
-        [:span.marker {:title (:inheritance comments)} "†"])
+        (rdf/marker "†" (:inheritance comments)))
       (when supplemented?
-        [:span.marker {:title (:supplemented comments)} "↪"])
+        (rdf/marker "↪" (:supplemented comments)))
       (rdf/prefix-badge prefix)]
      [:td.attr-name
       (rdf/entity-link k opts+attr-key)
-      (attr-name-extras opts+attr-key v display-opts)]
+      (when edit-row?
+        (edit/value-mover opts k vs))
+      (when why
+        (control/padlock why))
+      ;; edit mode has no word clouds, so no display options either
+      (attr-name-extras opts+attr-key (when-not edit-mode v) display-opts)]
      (cond
+       ;; a row whose values the shapes describe as blank nodes
+       (and edit-row? (get-in constraints [k :node]))
+       (edit/node-cell opts+attr-key k vs)
+
+       edit-row?
+       (edit/cell opts+attr-key k vs)
+
        (not (shared/multi-valued? v))
        (value-cell opts+attr-key v)
 
@@ -174,45 +201,73 @@
 
 (defn- fold-member-rows
   "Fold the rdf:_N container membership rows of `subentity` into a single
-  :rdfs/member row in place of the first of them, with the members in
-  ordinal order."
+  row of members (see shared/member-row) in place of the first of them, with
+  the members in ordinal order."
   [subentity]
   (let [rows     (seq subentity)
         ordinals (filter (comp shared/member-property? key) rows)]
     (if (seq ordinals)
-      (let [member-row [:rdfs/member (->> ordinals
-                                          (sort-by (comp parse-long #(subs % 1) name key))
-                                          (mapv (comp shared/unwrap val)))]
-            first-k    (key (first ordinals))]
+      (let [members (->> ordinals
+                         (sort-by (comp shared/member-ordinal key))
+                         (mapv (comp shared/unwrap val)))
+            first-k (key (first ordinals))]
         (keep (fn [[k _ :as row]]
                 (cond
-                  (= k first-k) member-row
+                  (= k first-k) [shared/member-row members]
                   (shared/member-property? k) nil
                   :else row))
               rows))
       subentity)))
 
-(rum/defcs attr-val-table < (rum/local {} ::display-opts)
-  "A table which lists attributes and corresponding values of an RDF resource."
-  [state {:keys [subject languages] :as opts} subentity]
-  (let [display-opts (::display-opts state)
-        subentity    (fold-member-rows subentity)]
-    ;; Only a table rendered inside a value has :table-component in its opts.
-    [:table.attr-val (cond-> {}
-                       (:table-component opts)
-                       (assoc :class "attr-val--nested")
+(declare node-table)
 
-                       ;; Add RDFa subject when available.
-                       (and subject (not (:table-component opts)))
-                       (assoc :about (if (keyword? subject)
-                                       (prefix/kw->uri subject)
-                                       subject)))
-     [:colgroup
-      [:col {:aria-label (i18n/da-en languages "RDF-præfix" "RDF prefix")}]
-      [:col {:aria-label (i18n/da-en languages "Navn (nøgle)" "Name (key)")}]
-      [:col {:aria-label (i18n/da-en languages "Værdi" "Value")}]]
-     [:tbody
-      (for [[k v] subentity]
-        (rum/with-key (attr-val-row (assoc opts :table-component attr-val-table)
-                                    k v display-opts)
-                      k))]]))
+(rum/defcs attr-val-table < (rum/local {} ::display-opts)
+                            (rum/local {} ::added)
+  "A table which lists attributes and corresponding values of an RDF resource.
+
+  In edit mode, the rows that have no values in the data are listed last,
+  and a button below the table adds a row (see edit/table-rows)."
+  [state {:keys [subject languages edit-mode] :as opts} subentity]
+  (let [display-opts (::display-opts state)
+        subentity    (fold-member-rows subentity)
+        ;; the rows that an editor has added, which a table outlives a change
+        ;; of page with
+        {:keys [open addable on-add] new-ks :new}
+        (when edit-mode
+          (edit/table-rows opts subentity (::added state)))
+        ;; a nested table works out its own rows, so it is passed none
+        opts         (dissoc opts :addable)]
+    [:<>
+     ;; Only a table rendered inside a value has :table-component in its opts.
+     [:table.attr-val (cond-> {}
+                        (:table-component opts)
+                        (assoc :class "attr-val--nested")
+
+                        ;; Add RDFa subject when available.
+                        (and subject (not (:table-component opts)))
+                        (assoc :about (if (keyword? subject)
+                                        (prefix/kw->uri subject)
+                                        subject)))
+      [:colgroup
+       [:col {:aria-label (i18n/da-en languages "RDF-præfix" "RDF prefix")}]
+       [:col {:aria-label (i18n/da-en languages "Navn (nøgle)" "Name (key)")}]
+       [:col {:aria-label (i18n/da-en languages "Værdi" "Value")}]]
+      [:tbody
+       (for [[k v] (concat subentity (map #(vector % []) new-ks))]
+         (rum/with-key (attr-val-row (assoc opts
+                                       :table-component node-table
+                                       :open-row? (boolean (some #{k} open)))
+                                     k v display-opts)
+                       k))]]
+     (when addable
+       (edit/row-adder opts addable on-add))]))
+
+(defn node-table
+  "The nested table of the blank node `m`, a value of the row in `opts`. It
+  has the opts of its node (see rdf/node-opts), and in edit mode what the
+  editor adds to them (see node/node-opts)."
+  [{:keys [edit-mode] :as opts} m]
+  (attr-val-table (if edit-mode
+                    (node/node-opts opts m)
+                    (rdf/node-opts opts m))
+                  (dissoc m :rdf/about)))

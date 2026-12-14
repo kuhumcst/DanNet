@@ -1,0 +1,8 @@
+[;; the lexicographer file of the dog synset
+ {:retract #{[:dn/synset-3047 :wn/lexfile "noun.animal"]}
+  :add     #{[:dn/synset-3047 :wn/lexfile "noun.Tops"]}}
+ ;; a new sense of the word hund
+ {:add #{[:dn/new-sense-1 :rdf/type :ontolex/LexicalSense]
+         [:dn/new-sense-1 :rdfs/label #rdf/langstring ["hund_§8" "da"]]
+         [:dn/synset-3047 :ontolex/lexicalizedSense :dn/new-sense-1]
+         [:dn/word-11021628 :ontolex/sense :dn/new-sense-1]}}]

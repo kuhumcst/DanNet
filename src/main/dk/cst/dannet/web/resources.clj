@@ -15,13 +15,16 @@
             [io.pedestal.http.body-params :refer [body-params]]
             [io.pedestal.http.route :refer [decode-query-part]]
             [io.pedestal.interceptor :as interceptor]
+            [ring.util.mime-type :as mime]
             [ring.util.response :as ring]
             [taoensso.telemere :as tel]
             [dk.cst.theophrastus :as theo]
             [dk.cst.theophrastus.endpoint :as endpoint]
+            [dk.cst.dannet.change :as change]
             [dk.cst.dannet.shared :as shared]
             [dk.cst.dannet.web.i18n :as i18n]
             [dk.cst.dannet.web.anomaly :as anomaly]
+            [dk.cst.dannet.web.edit.content :as edit.content]
             [dk.cst.dannet.web.response :as resp]
             [dk.cst.dannet.web.ui.markdown :as mdc]
             [dk.cst.dannet.web.instance :as instance]
@@ -172,8 +175,7 @@
                              :body   (body-fn (resp/with-cookies request content)
                                               (resp/->page request content page-meta))}))
                   (update-in [:response :headers] merge
-                             (-> {"Content-Type"  content-type
-                                  "Cache-Control" resp/one-day-cache}
+                             (-> {"Content-Type" content-type}
                                  (merge (resp/attachment-header title content-type)))))))})
 
 (def error-ic
@@ -230,6 +232,95 @@
                                                               page-meta))
                                         (str (::anom/message anomaly)
                                              "\n"))})))}))
+
+(defn ->cache-ic
+  "Create an interceptor that adds cache headers to GET and HEAD responses,
+  using the `opts` below. Responses with a body also get an ETag.
+
+  - :cache-control, a function of the request and response that returns the
+    Cache-Control value (how browsers may cache the response), or nil
+  - :etag, a function of the request that returns the response's ETag (an
+    identifier for one version of it) before the response is generated;
+    without it, the ETag is a hash of the body
+  - :vary, the request headers that :etag reads (required with :etag)"
+  [{:keys [cache-control etag vary] :as opts}]
+  {:pre [(or (nil? etag) (seq vary))]}
+  (interceptor/interceptor
+    {:name  ::cache
+     :enter (when etag
+              (fn [{:keys [request] :as ctx}]
+                ;; Compute the ETag before the route runs. If the data changes
+                ;; meanwhile, the response keeps the old ETag and is refetched.
+                (let [tag (when (= :get (:request-method request))
+                            (etag request))]
+                  (if (and tag
+                           (= tag (get-in request [:headers "if-none-match"])))
+                    ;; The browser's cached copy is still valid, so the route
+                    ;; is skipped. The 304 must include Vary: Caddy would
+                    ;; otherwise set it to only Accept-Encoding (see the
+                    ;; Caddyfile).
+                    (let [response {:status  304
+                                    :headers {"ETag" tag
+                                              "Vary" (conneg/vary-header vary)}}
+                          value    (cache-control request response)]
+                      (assoc ctx :response
+                                 (cond-> response
+                                   value (assoc-in [:headers "Cache-Control"]
+                                                   value))))
+                    (assoc ctx ::etag tag)))))
+     :leave (fn [{:keys [request response] :as ctx}]
+              (let [{:keys [status headers body]} response
+                    value (when (and (#{:get :head} (:request-method request))
+                                     (= 200 status)
+                                     ;; Routes can set their own
+                                     ;; Cache-Control, e.g. no-store.
+                                     (not (get headers "Cache-Control")))
+                            (cache-control request response))]
+                (cond-> ctx
+                  value
+                  (assoc-in [:response :headers "Cache-Control"] value)
+
+                  ;; Use the ETag from :etag, or else a hash of the body. The
+                  ;; not-modified interceptor returns 304 when a request has
+                  ;; the same ETag in If-None-Match.
+                  (and value (or (string? body) (bytes? body)))
+                  (assoc-in [:response :headers "ETag"]
+                            (or (::etag ctx) (resp/weak-etag body))))))}))
+
+(def view-ic
+  "Put the view of the site's data that the request is answered from on the
+  ctx, under :view: the release, or in edit mode the release with the
+  merged changes on top (see instance/release-view).
+
+  A request keeps the view that it starts with, also when the merged
+  changes are replaced before it is answered."
+  (interceptor/interceptor
+    {:name  ::view
+     :enter (fn [{:keys [request] :as ctx}]
+              (assoc ctx :view (if (resp/edit-mode? request)
+                                 (instance/editor-view)
+                                 (instance/release-view))))}))
+
+(defn- view-graph
+  "The graph that the pages of the `view` are read from, with inference."
+  [{:keys [db] :as view}]
+  (:inference @db))
+
+(def vary
+  "The request headers that DanNet's responses can vary on."
+  (into ["Accept" "Accept-Language"] (:vary negotiation)))
+
+(defn etag
+  "Return the ETag of the response to the `request`, without generating the
+  response.
+
+  The ETag is a hash of everything the response depends on: the generation
+  of the site's data (see instance/generation), the server start
+  (resp/version-hash), the URL, and the request headers in vary."
+  [{:keys [uri query-string headers] :as request}]
+  (resp/weak-etag (pr-str [@instance/generation resp/version-hash
+                           uri query-string
+                           (map headers (map str/lower-case vary))])))
 
 (defn frontpage-redirect
   [_]
@@ -328,14 +419,15 @@
       :else s)))
 
 (defn- displayed-entity
-  "Prepare the `raw-entity` of `subject` for display in the browser.
+  "Prepare the `raw-entity` of `subject` in the `view` for display in the
+  browser.
 
   Superproperty rows entailed by other rows are folded into them, and large
   semantic relations are truncated. Returns {:entity :folded :has-deferred},
   where :entity is the overflow of the truncated relations when `deferred?`
   and there is any."
-  [subject raw-entity deferred?]
-  (let [k->supers @instance/superproperty-closure
+  [{:keys [superproperty-closure] :as view} subject raw-entity deferred?]
+  (let [k->supers @superproperty-closure
         {:keys [entity folded]}
         (-> (ent/prune-entailed-superproperties k->supers raw-entity)
             (update :entity #(ent/prune-self-references subject %))
@@ -349,27 +441,29 @@
      :has-deferred has-deferred}))
 
 (defn- sunburst-trees
-  "The subtrees of the synset `subject` shown as sunburst diagrams: hyponyms,
-  orthogonal hyponyms and meronyms, keyed as in the page data."
-  [g languages subject]
-  (let [orthogonal-only (:orthogonal-only @instance/hyponym-graph)
+  "The subtrees of the synset `subject` in the `view` shown as sunburst
+  diagrams: hyponyms, orthogonal hyponyms and meronyms, keyed as in the page
+  data."
+  [{:keys [hyponym-graph meronym-graph] :as view} languages subject]
+  (let [g               (view-graph view)
+        orthogonal-only (:orthogonal-only @hyponym-graph)
         ->tree          (fn [graph root-filter]
                           (hyponymy/hyponym-tree g graph languages
                                                  root-filter subject))]
     (into {} (filter val)
-          {:hyponym-tree            (->tree @instance/hyponym-graph
+          {:hyponym-tree            (->tree @hyponym-graph
                                             (complement orthogonal-only))
-           :orthogonal-hyponym-tree (->tree @instance/hyponym-graph
-                                            orthogonal-only)
-           :meronym-tree            (->tree @instance/meronym-graph any?)})))
+           :orthogonal-hyponym-tree (->tree @hyponym-graph orthogonal-only)
+           :meronym-tree            (->tree @meronym-graph any?)})))
 
 (defn- entity-content
   "The page data for `subject` in the `request`, made from its `raw-entity`
-  and the part of it that is `shown` (see displayed-entity)."
-  [request subject raw-entity {:keys [entity folded] :as shown}
+  in the `view` and the part of it that is `shown` (see displayed-entity)."
+  [request view subject raw-entity {:keys [entity folded] :as shown}
    {:keys [truncate? deferred?]}]
   (let [languages (resp/request->languages request)
         qs        (some-> (:query-string request) remove-internal-params)
+        folded-ks (mapcat #(cons (key %) (val %)) folded)
         synset?   (and truncate?
                        (not deferred?)
                        (shared/synset? subject raw-entity))]
@@ -381,24 +475,28 @@
                :entity entity)
         (cond->
           ;; Display-only payload trimming: the deferred response carries the
-          ;; overflow labels, and the UI checks :inferred keys, never values.
+          ;; overflow labels, and the origins cover the rows shown.
           truncate?
           (update :entities select-keys
                   (cond-> (ent/displayed-resources entity)
                     (not deferred?)
-                    (into (mapcat #(cons (key %) (val %)) folded))))
+                    (into folded-ks)))
 
           (and truncate? (not deferred?))
-          (update :inferred (comp set keys))
+          (update :origins select-keys (concat (keys entity) folded-ks))
 
           deferred?
-          (dissoc :inferred :supplemented :ancestry)
+          (dissoc :origins :default-origin :ancestry)
 
           (and (not deferred?) (not-empty folded))
           (assoc :folded folded)
 
+          (and (instance/editor?) (not deferred?))
+          (edit.content/with-constraints
+            (shared/setify (:rdf/type raw-entity)))
+
           synset?
-          (merge (sunburst-trees (:inference @instance/db) languages subject))))))
+          (merge (sunburst-trees view languages subject))))))
 
 (defn- missing-entity
   "Send `ctx` on to where the missing `subject` (shown as `qname`) can be
@@ -436,7 +534,7 @@
   The remaining data can be fetched by adding `?deferred=true` to the request."
   [& {:keys [prefix subject] :as static-params}]
   {:name  ::entity
-   :enter (fn [{:keys [request] :as ctx}]
+   :enter (fn [{:keys [request view] :as ctx}]
             (let [params       (merge (:path-params request)
                                       (:query-params request)
                                       static-params)
@@ -446,7 +544,7 @@
                                  subject)
                   content-type (or (get-in request [::conneg/decision :media-type])
                                    "application/json")
-                  g            (:inference @instance/db)
+                  g            (view-graph view)
                   raw-entity   (when subject
                                  (if (expand-content-types content-type)
                                    (q/expanded-entity g subject)
@@ -454,7 +552,8 @@
                   truncate?    (truncate-content-types content-type)
                   deferred?    (boolean (and truncate? (:deferred params)))
                   shown        (if (and truncate? (not-empty raw-entity))
-                                 (displayed-entity subject raw-entity deferred?)
+                                 (displayed-entity view subject raw-entity
+                                                   deferred?)
                                  {:entity raw-entity})]
               (cond
                 ;; An unknown prefix or a missing ?subject leaves nothing to
@@ -462,9 +561,21 @@
                 (nil? subject)
                 ctx
 
+                ;; A new entry of an editor is only in the browser, which
+                ;; makes its page from the pending changes. A page that is
+                ;; loaded directly, e.g. on a reload, starts out empty.
+                (and (instance/editor?)
+                     (change/temporary? subject)
+                     (= content-type "text/html"))
+                (assoc ctx
+                  :content {:languages (resp/request->languages request)}
+                  :page-meta {:title qname
+                              :page  :new-entry})
+
                 (not-empty (:entity shown))
                 (assoc ctx
-                  :content (entity-content request subject raw-entity shown
+                  :content (entity-content request view subject raw-entity
+                                           shown
                                            {:truncate? truncate?
                                             :deferred? deferred?})
                   :page-meta (cond-> {:title qname
@@ -535,7 +646,7 @@
   When provided with a QName or RDF resource URI in place of a lemma, the
   relevant redirect is performed instead."
   {:name  ::search
-   :enter (fn [{:keys [request] :as ctx}]
+   :enter (fn [{:keys [request view] :as ctx}]
             (let [query-params (:query-params request)
                   languages    (resp/request->languages request)
                   ;; TODO: why is decoding necessary?
@@ -560,7 +671,7 @@
                   :redirect-params query-params)
 
                 :else
-                (let [results (look-up-any-case (:inference @instance/db) lemma)]
+                (let [results (look-up-any-case (view-graph view) lemma)]
                   (if (= (count results) 1)
                     (assoc ctx
                       :replace (ffirst results)
@@ -587,12 +698,12 @@
 
 (def autocomplete-ic
   {:name  ::autocomplete
-   :enter (fn [ctx]
+   :enter (fn [{{:keys [autocomplete]} :view :as ctx}]
             (let [s (get-in ctx [:request :query-params :s])]
               ;; a blank string would match every entry in the search index
               (when-let [s' (not-empty (shared/search-string s))]
                 (assoc ctx
-                  :content {:autocompletions (instance/autocomplete s')}))))})
+                  :content {:autocompletions (autocomplete s')}))))})
 
 (def autocomplete-route
   [autocomplete-path
@@ -615,8 +726,7 @@
    ;; The timeout of endpoint/defaults applies in development too. To lift
    ;; it there, use (if shared/development? nil 30000) as the :timeout; a
    ;; query then runs for the seconds of its timeout parameter, or forever.
-   :headers     (assoc endpoint/safety-headers
-                  "Cache-Control" resp/one-day-cache)})
+   :headers     endpoint/safety-headers})
 
 (def sparql-page-types
   "The media types of the pages of the SPARQL editor; the endpoint writes
@@ -687,12 +797,12 @@
   (into #{} (comp (mapcat vals) (filter keyword?)) rows))
 
 (defn- enrich-select-result
-  "Enrich a SELECT result with blank node data and optionally resource labels.
-  Converts the ResultSetMem to rows, resets it for downstream consumers,
-  then attaches :blank-nodes and (when `enrichment?`) :k->label to `content`."
-  [content ^ResultSetMem sparql-result enrichment?]
+  "Enrich a SELECT result with blank node data and optionally resource labels,
+  both read from the graph `g`. Converts the ResultSetMem to rows, resets it
+  for downstream consumers, then attaches :blank-nodes and (when
+  `enrichment?`) :k->label to `content`."
+  [content g ^ResultSetMem sparql-result enrichment?]
   (let [rows (resp/sparql-result->rows sparql-result)
-        g    (:inference @instance/db)
         kws  (collect-keywords rows)]
     (.reset sparql-result)
     (cond-> (assoc content :blank-nodes (q/collect-blank-nodes g rows))
@@ -709,8 +819,8 @@
   For a SELECT, the content has the blank nodes of the result, so that the UI
   can render them inline, and the labels of its resources when the editor
   asks for enrichment."
-  [{:keys [request] {:keys [query sparql error params form result vars noop?]
-                     :as   op} :sparql
+  [{:keys [request view]
+    {:keys [query sparql error params form result vars noop?] :as op} :sparql
     :as   ctx}]
   (let [languages (resp/request->languages request)
         input     (-> params
@@ -746,7 +856,7 @@
                                                    vars
                                                    sparql/graph-result-vars)))
                    (= :select form)
-                   (enrich-select-result result
+                   (enrich-select-result (view-graph view) result
                                          (= "true" (:enrichment params))))
         :page-meta (sparql-page-meta languages "SPARQL-result" "SPARQL result"))
 
@@ -766,7 +876,8 @@
   type is negotiated once more, by the form of the query, as the endpoint
   does, and the decision goes under :sparql-decision."
   {:name  ::sparql-execution
-   :enter (fn [{:keys [request] {:keys [sparql error noop?] :as op} :sparql
+   :enter (fn [{:keys [request view]
+                {:keys [sparql error noop?] :as op} :sparql
                 :as   ctx}]
             (let [page?    (sparql-page? request)
                   decision (when-not page?
@@ -777,7 +888,7 @@
                                     (not error)
                                     (not noop?)
                                     (not (:not-acceptable decision)))
-                             (sparql/run-cached @instance/db
+                             (sparql/run-cached @(:db view)
                                                 (assoc op :client
                                                   (resp/client-address request))
                                                 (endpoint/run-opts sparql-config
@@ -824,11 +935,12 @@
 
 (def metadata-ic
   {:name  ::metadata
-   :enter (fn [{:keys [request] :as ctx}]
+   :enter (fn [{:keys [request view] :as ctx}]
             (let [languages (resp/request->languages request)]
               (assoc ctx
                 :content {:languages languages
-                          :catalog   (catalog/find-resources (:inference @instance/db))}
+                          :catalog   (catalog/find-resources
+                                       (view-graph view))}
                 :page-meta {:title (i18n/da-en languages "Metadata" "Metadata")
                             :page  :metadata})))})
 
@@ -841,11 +953,11 @@
 
 (def relations-ic
   {:name  ::relations
-   :enter (fn [{:keys [request] :as ctx}]
+   :enter (fn [{:keys [request view] :as ctx}]
             (let [languages (resp/request->languages request)]
               (assoc ctx
                 :content {:languages languages
-                          :relations @instance/synset-rels}
+                          :relations @(:synset-rels view)}
                 :page-meta {:title (i18n/da-en languages
                                      "Synset-relationer" "Synset relations")
                             :page  :relations})))})
@@ -918,25 +1030,32 @@
 (def schema-download-route
   (let [handler (fn [{:keys [path-params] :as request}]
                   (let [{:keys [prefix]} path-params
-                        path     (prefix/prefix->schema-path (symbol prefix))
-                        filename (last (str/split path #"/"))
-                        cd       (str "attachment; filename=\"" filename "\"")]
-                    (-> (ring/resource-response path)
-                        (assoc-in [:headers "Cache-Control"] resp/one-day-cache)
-                        (assoc-in [:headers "Content-Disposition"] cd))))]
+                        path (prefix/prefix->schema-path (symbol prefix))]
+                    ;; Returning nil gives a 404, e.g. for an unknown prefix
+                    ;; or one whose schema isn't bundled as a file.
+                    (when (string? path)
+                      (let [filename (last (str/split path #"/"))
+                            cd       (str "attachment; filename=\""
+                                          filename "\"")]
+                        (some-> (ring/resource-response path)
+                                (assoc-in [:headers "Content-Disposition"]
+                                          cd))))))]
     ["/schema/:prefix" :get handler :route-name ::schema-download]))
 
 (def export-route
   (let [handler (fn [{:keys [path-params query-params] :as request}]
                   (let [{:keys [prefix type variant]} (merge path-params
-                                                             query-params)
-                        file (prefix/export-file type (symbol prefix) variant)
-                        root (str "export/" type "/")
-                        cd   (str "attachment; filename=\"" file "\"")]
-                    (-> (ring/file-response file {:root root})
-                        (assoc-in [:headers "Content-Type"] "text/turtle")
-                        (assoc-in [:headers "Cache-Control"] resp/one-day-cache)
-                        (assoc-in [:headers "Content-Disposition"] cd))))]
+                                                             query-params)]
+                    ;; Returning nil gives a 404, e.g. for an export that
+                    ;; isn't registered or whose file hasn't been generated.
+                    (when-let [file (prefix/registered-export
+                                      type (symbol prefix) variant)]
+                      (let [root (str "export/" type "/")
+                            cd   (str "attachment; filename=\"" file "\"")]
+                        (some-> (ring/file-response file {:root root})
+                                (ring/content-type (mime/ext-mime-type file))
+                                (assoc-in [:headers "Content-Disposition"]
+                                          cd))))))]
     ["/export/:type/:prefix" :get handler :route-name ::export]))
 
 ;; TODO: clean up this comment block, e.g. move some lines to other namespaces

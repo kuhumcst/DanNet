@@ -11,6 +11,17 @@
   [& strs]
   (theo/parse-query (apply str strs) prefix/prefixes))
 
+(def inverse-properties
+  "The ?inverse of each bound ?property, as the schemas declare it with
+  owl:inverseOf in either direction."
+  (sparql
+    "SELECT ?property ?inverse
+     WHERE {
+       { ?property owl:inverseOf ?inverse }
+       UNION
+       { ?inverse owl:inverseOf ?property }
+     }"))
+
 (def resource-labels
   "The labels of the bound ?resource values, given as keywords or bracketed
   RDF resource strings."
@@ -73,6 +84,13 @@
        UNION
        { ?ontotype rdfs:label ?label ; rdf:type dns:OntologicalType . }
      }"))
+
+(def ontological-types
+  "Every ontological type with its label."
+  (sparql
+    "SELECT ?t ?label
+     WHERE { ?t rdf:type dns:OntologicalType ;
+                rdfs:label ?label }"))
 
 (def written-representations
   (sparql
@@ -252,6 +270,54 @@
        ?synset ontolex:lexicalizedSense ?sense .
        ?sense rdfs:label ?label .
      }"))
+
+(def synset-and-sense-labels
+  "The rdfs:label of every member sense of a synset, with the label of the
+  synset itself when it has one."
+  (sparql
+    "SELECT ?synset ?label ?senseLabel
+     WHERE {
+       ?synset ontolex:lexicalizedSense ?sense .
+       ?sense rdfs:label ?senseLabel .
+       OPTIONAL { ?synset rdfs:label ?label }
+     }"))
+
+(def evoked-synsets
+  "The synsets that every word points to with ontolex:evokes."
+  (sparql
+    "SELECT ?word ?synset
+     WHERE { ?word ontolex:evokes ?synset }"))
+
+(def sense-synsets
+  "The synsets that every word has a sense in."
+  (sparql
+    "SELECT DISTINCT ?word ?synset
+     WHERE {
+       ?word ontolex:sense ?sense .
+       ?synset ontolex:lexicalizedSense ?sense .
+     }"))
+
+(def lemma-words
+  "The words of DanNet with the bound ?lemma as the written form of their
+  canonical form, each with its label, its part of speech and the labels of
+  its senses."
+  (sparql
+    "SELECT ?word ?lemma ?label ?pos ?senseLabel
+     WHERE {
+       ?word ontolex:canonicalForm/ontolex:writtenRep ?lemma ;
+             rdfs:label ?label .
+       FILTER(STRSTARTS(str(?word), str(dn:))) .
+       OPTIONAL { ?word wn:partOfSpeech ?pos }
+       OPTIONAL { ?word ontolex:sense/rdfs:label ?senseLabel }
+     }"))
+
+(def same-as-labels
+  "The labels of the bound ?resource values, and of the resources that
+  each is the same as. A part of speech such as wn:noun only has an English
+  label of its own, and its Danish one is that of lexinfo:noun."
+  (sparql
+    "SELECT ?resource ?label
+     WHERE { ?resource owl:sameAs?/rdfs:label ?label }"))
 
 (def sense-label-polysemy
   "The polysemy (number of senses) of the word behind every dn: sense label;

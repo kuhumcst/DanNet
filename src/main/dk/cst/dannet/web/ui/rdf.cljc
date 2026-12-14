@@ -67,6 +67,23 @@
                   ("/" "?" "&" "=" "#") [:<> [:wbr] part]
                   part))))
 
+(rum/defc uri-link
+  "The full IRI of the RDF `term` as a link to it, for a reader with the
+  `languages` in `opts`. When the IRI is in a known namespace, the namespace
+  is faint and the local name stands out."
+  [term {:keys [languages] :as opts}]
+  (let [[prefix local-name uri] (parse-rdf-term term)
+        uri-prefix (and prefix (prefix/prefix->uri prefix))]
+    [:a.rdf-uri {:href  uri
+                 :title (i18n/da-en languages
+                          "Besøg denne lokation direkte"
+                          "Visit this location directly")}
+     (if uri-prefix
+       [:<>
+        [:span.rdf-uri__prefix (break-up-uri uri-prefix)]
+        [:span.rdf-uri__name (break-up-uri local-name)]]
+       (break-up-uri uri))]))
+
 (def predicate-display
   "How the values of particular predicates are displayed, by predicate:
 
@@ -299,7 +316,7 @@
   (when (some? v)
     (error/try-render-with [e v opts]
       (transform-val* v opts)
-      [:span.render-error {:title (ex-message e)} (str v)])))
+      (error/marked (str v) (ex-message e)))))
 
 (defn link-label
   "The label of `k` in `opts` as `entity-link` shows it, falling back to the
@@ -356,6 +373,24 @@
    (prefix-badge (symbol (namespace resource)) opts)
    (entity-link resource opts)])
 
+(rum/defc resource-name
+  "The RDF `resource` as resource-hyperlink shows it with `opts`, without
+  the link: the prefix badge and the label, for a place where a link
+  doesn't fit, e.g. inside a button or a dialog."
+  [resource {:keys [languages k->label] :as opts}]
+  (let [prefix (symbol (namespace resource))
+        label  (i18n/select-label languages (get k->label resource))
+        s      (str/trim (str label))
+        attrs  {:lang  (i18n/lang label)
+                :class (get prefix/prefix->class prefix "unknown")}
+        opts'  (dissoc opts :attr-key)]
+    [:span.qname
+     (prefix-badge prefix)
+     (if (synset-label? s)
+       [:span attrs (set-notation (synset-words s) opts')]
+       [:span attrs (or (transform-val label opts')
+                        (name resource))])]))
+
 (defn transform-val-coll
   "Render `coll` as dnc: concepts joined by +, when `opts` asks for that and
   every value is a dnc: concept; otherwise return nil."
@@ -387,6 +422,24 @@
       [:span {:lang (i18n/lang selected)}
        (transform-val selected opts)])))
 
+(defn marker
+  "The `symbol` that stands for the `reason`, e.g. ∴ in a row of inferred
+  data. The reason is the name that a screen reader says, and the page
+  shows it while the pointer or the focus is on the marker. So a marker can
+  take the focus, also from a keyboard or by a tap, and Escape lets go of it
+  again.
+
+  A marker that is drawn as an icon has no symbol but a `class`, e.g. the
+  padlock of a row that can't be edited."
+  [symbol reason & [class]]
+  [:span.marker {:class       class
+                 :role        "img"
+                 :aria-label  reason
+                 :tab-index   0
+                 :on-key-down #(when (= "Escape" (.-key %))
+                                 (.blur (.-currentTarget %)))}
+   symbol])
+
 (defn- blank-node-container
   [languages attr-key v & vs]
   (let [base-title (i18n/da-en languages "Blank knude" "Blank node")
@@ -394,14 +447,40 @@
                      (str base-title " (" (prefix/kw->qname attr-key) ")")
                      base-title)]
     (into [:div.blank-node
-           [:span.marker {:title title} "⦿"]
+           (marker "⦿" title)
            v]
           vs)))
+
+(defn table-node?
+  "Is the blank node `m` shown as a nested table? A value on its own, a
+  sentiment and an inherited relation have forms of their own in blank-node."
+  [m]
+  (not (or (= (keys (dissoc m :rdf/about)) [:rdf/value])
+           (keyword? (some-> (get m :marl/hasPolarity) shared/unwrap))
+           (keyword? (some-> (get m :dns/inheritedRelation) shared/unwrap)))))
+
+(defn node-opts
+  "The `opts` of the nested table of the blank node `m`. The table uses the
+  folded relations and the origins in the metadata of its node, not those of
+  the outer entity, cf. #195."
+  [opts m]
+  (let [{:keys [folded origins default-origin]} (meta m)]
+    (assoc opts
+      :folded folded
+      :origins origins
+      :default-origin default-origin)))
+
+(defn node-table
+  "The nested table of the blank node `m`, a value of the :attr-key of
+  `opts`, drawn by the :table-component of `opts`."
+  [{:keys [table-component] :as opts} m]
+  (table-component opts m))
 
 (defn blank-node
   "Display blank node based on map `m` in a specialised way based on `opts`."
   [{:keys [table-component languages attr-key] :as opts} m]
-  (let [m         (dissoc m :rdf/about)
+  (let [about     (:rdf/about m)
+        m         (dissoc m :rdf/about)
         container (partial blank-node-container languages attr-key)]
     (cond
       (= (keys m) [:rdf/value])
@@ -434,10 +513,8 @@
 
       ;; An optional fallback table component with the same function signature.
       ;; It's passed via dependency injection to avoid cyclic ns dependencies.
-      ;; Nested tables use the embedded entity's own folded relations (attached
-      ;; as metadata by the backend) rather than the outer entity's, cf. #195.
       table-component
-      (table-component (assoc opts :folded (:folded (meta m))) m))))
+      (node-table opts (assoc m :rdf/about about)))))
 
 (defn value
   "The content of the single value `v` informed by `opts`: a link to a
@@ -470,6 +547,15 @@
     (symbol? v) {:class "omitted"}
     (or (keyword? v) (map? v)) {}
     :else {:lang (i18n/lang v)}))
+
+(defn lone-value-attrs
+  "The attributes of an element that holds the single value `v` alone, e.g.
+  a table cell: those of `value-attrs`, and for a resource the class that
+  aligns its prefix badge and its link."
+  [v]
+  (if (and (keyword? v) (not-empty (name v)))
+    {:class "attr-combo"}
+    (value-attrs v)))
 
 (rum/defc list-item
   "A list item element of a 'list-cell'."

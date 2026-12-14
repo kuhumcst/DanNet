@@ -1,0 +1,1 @@
+[{:add #{[:dn/word-1 :dns/x #rdf/literal ["abc" "http://www.w3.org/2001/XMLSchema#integer"]]}}]

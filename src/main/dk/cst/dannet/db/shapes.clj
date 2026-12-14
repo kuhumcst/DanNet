@@ -2,27 +2,35 @@
   "SHACL validation of the DanNet graph.
 
   Bundles structural shapes (resources/schemas/internal/shapes/) with helpers
-  to validate a graph (or a single focus node) and return violations as
-  Clojure data. The shapes are split by target:
+  to validate a graph, a single focus node, or a proposed set of changes, and
+  return violations as Clojure data. The shapes are split by target:
 
     * base.ttl      - invariants of the asserted (base) graph
     * inferred.ttl  - relation completeness; INFERRED model only
-    * editorial.ttl - stricter rules gating newly edited data (validate-node)
+    * editorial.ttl - stricter rules for edited data, which the editor
+                      also reads its fields from (property-constraints)
 
   Current uses:
     * clojure.test assertions over small fixtures (see test ns),
     * a non-fatal bootstrap/CI check that logs anomalies via Telemere,
       comparing violation counts to a known baseline (shapes-baseline.edn), and
     * a release gate aborting RDF exports on baseline regressions
-      (`validate-export!`, called from dk.cst.dannet.db.export.rdf)."
+      (`validate-export!`, called from dk.cst.dannet.db.export.rdf), and
+    * the check of proposed changes against the editorial shapes
+      (`validate-changes`)."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [dk.cst.theophrastus :as theo]
+            [dk.cst.theophrastus.convert :as convert]
             [dk.cst.theophrastus.shacl :as shacl]
+            [dk.cst.theophrastus.txn :as txn]
             [dk.cst.dannet.db :as db]
+            [dk.cst.dannet.db.change :as db.change]
             [dk.cst.dannet.prefix :as prefix]
             [taoensso.telemere :as t])
-  (:import [org.apache.jena.rdf.model Model]
+  (:import [java.util.concurrent TimeoutException]
+           [org.apache.jena.rdf.model Model ModelFactory Property RDFList
+                                      RDFNode Resource Statement]
            [org.apache.jena.shacl Shapes]
            [org.apache.jena.graph Graph Node NodeFactory Triple]
            [org.apache.jena.riot RDFDataMgr]))
@@ -30,8 +38,7 @@
 ;; TODO: shapes are kept internal for now, but since SHACL shapes are plain
 ;; RDF, consider eventually publishing them as Linked Open Data under the dns:
 ;; namespace (alongside dannet-schema.ttl, cf. prefix.cljc) once they have
-;; stabilised, e.g. letting the future editing UI derive required fields from
-;; the same shapes that gate writes.
+;; stabilised.
 (def shapes-resources
   "SHACL shape files by target; :inferred and :editorial extend :base."
   {:base      "schemas/internal/shapes/base.ttl"
@@ -62,6 +69,136 @@
   (delay (load-shapes (:base shapes-resources)
                       (:editorial shapes-resources))))
 
+(defn sh
+  "The property of the SHACL vocabulary with the `local-name` in `model`."
+  ^Property [^Model model local-name]
+  (.createProperty model (str "http://www.w3.org/ns/shacl#" local-name)))
+
+(defn data
+  "The Clojure value of the RDF node `x`, with DanNet's keywords for IRIs."
+  [^RDFNode x]
+  (convert/data (.asNode x) prefix/prefixes))
+
+(defn objects
+  "The resources that the resource `r` has as the objects of the SHACL
+  property with the `local-name`."
+  [^Resource r local-name]
+  (map #(.getResource ^Statement %)
+       (iterator-seq (.listProperties r (sh (.getModel r) local-name)))))
+
+(defn- shape-constraints
+  "The constraints of the `shape` that a field can use, as a map: the :min
+  and :max count, the :languages of a text, the values to choose :in, the
+  :class and :datatype of a value, :iri? when a value has to be an IRI, and
+  the :pattern of a value with its :description in each language."
+  [^Resource shape]
+  (let [model   (.getModel shape)
+        values  (fn [local-name]
+                  (map #(.getObject ^Statement %)
+                       (iterator-seq
+                         (.listProperties shape (sh model local-name)))))
+        members (fn [^RDFNode x]
+                  (mapv data (.asJavaList ^RDFList (.as x RDFList))))]
+    (into {}
+          (keep (fn [[k local-name]]
+                  (when-some [[^RDFNode x :as xs] (seq (values local-name))]
+                    (when-some [v (case k
+                                    (:languages :in) (members x)
+                                    :description (set (map data xs))
+                                    :iri? (when (= "IRI" (.getLocalName
+                                                           (.asResource x)))
+                                            true)
+                                    (data x))]
+                      [k v]))))
+          {:min         "minCount"
+           :max         "maxCount"
+           :languages   "languageIn"
+           :in          "in"
+           :class       "class"
+           :datatype    "datatype"
+           :iri?        "nodeKind"
+           :pattern     "pattern"
+           :description "description"})))
+
+(defn- warns?
+  "Does the `shape` only warn, and not block a write?"
+  [^Resource shape]
+  (= "Warning" (some-> (first (objects shape "severity"))
+                       (.getLocalName))))
+
+(defn- property-shapes
+  "The property shapes of the node `shape`, and of the node shapes that it
+  names with sh:node."
+  [^Resource shape]
+  (concat (objects shape "property")
+          (mapcat property-shapes (objects shape "node"))))
+
+(defn merge-constraints
+  "The maps `ms` of a property to its constraints as one map, where a
+  property has the constraints of them all."
+  [& ms]
+  (apply merge-with (partial merge-with merge) ms))
+
+(defn- node-constraints
+  "The constraints that the node `shape` puts on the properties of a node,
+  as a map of a property to its constraints (see shape-constraints): those
+  that block a write under :must, and those that only warn under :should.
+
+  A property shape can name the shape of its values with sh:node. What that
+  shape says of a value itself counts for the property, as a relation has it
+  for a synset. What it says of the properties of a value is under :node, as
+  a word has it for its form."
+  [^Resource shape]
+  (reduce (fn [acc [k property-shape]]
+            (let [value-shapes (objects property-shape "node")
+                  constraints  (apply merge
+                                      (shape-constraints property-shape)
+                                      (map shape-constraints value-shapes))
+                  node         (->> (map node-constraints value-shapes)
+                                    (apply merge-constraints))]
+              (cond-> acc
+                (seq constraints)
+                (update-in [k (if (warns? property-shape) :should :must)]
+                           merge constraints)
+
+                (seq node)
+                (update-in [k :node] merge-constraints node))))
+          {}
+          (for [property-shape (property-shapes shape)
+                path           (objects property-shape "path")
+                :when          (.isURIResource ^Resource path)]
+            [(data path) property-shape])))
+
+(defn property-constraints
+  "The constraints that `shapes` put on the properties of each class that
+  they target, as a map of a class to the constraints of its node shapes
+  (see node-constraints).
+
+  Only a node shape with a class as its target is read, along with the node
+  shapes that it names with sh:node, and only a property shape with a
+  property as its path. A sequence path or a SPARQL constraint is about more
+  than one value, which a field can't use."
+  [^Shapes shapes]
+  (let [model (ModelFactory/createModelForGraph (.getGraph shapes))]
+    (reduce (fn [acc [class shape]]
+              (update acc (data class) merge-constraints
+                      (node-constraints shape)))
+            {}
+            (for [shape (iterator-seq (.listSubjectsWithProperty
+                                        model (sh model "targetClass")))
+                  class (objects shape "targetClass")]
+              [class shape]))))
+
+(def editorial-constraints
+  "The constraints of the editorial shapes, as property-constraints has them."
+  (delay (property-constraints @editorial-shapes)))
+
+(defn constraints-of
+  "The constraints on the properties of a resource with the `types`, merged
+  from those of each of its classes in `constraints`."
+  [constraints types]
+  (apply merge-constraints (keep constraints types)))
+
 ;; The report results have DanNet keywords for IRIs, so they can be diffed
 ;; against the EDN baseline. :source-shape is the stable identity used for
 ;; baselines and grouping; the reason every property shape in the TTL has an
@@ -71,7 +208,18 @@
   "Validate `db` against `shapes` (a Jena `Shapes`) in a read transaction,
   returning
 
-    {:conforms? boolean, :results [{:focus-node ...} ...]}."
+    {:conforms? boolean, :results [{:focus-node ...} ...]}.
+
+  A result is a map from dk.cst.theophrastus.shacl:
+
+  - :focus-node, the resource that breaks a rule;
+  - :path, the property that the rule is about as a keyword, a longer path
+    as a string, or nil when the rule is about the resource as a whole;
+  - :value, the value that breaks the rule, or nil when it is one that the
+    resource lacks;
+  - :source-shape and :constraint-component, the shape and its kind of rule;
+  - :severity, :sh/Violation or :sh/Warning;
+  - :message, the messages of the shape as a set, one for each language."
   ([db]
    (validate db @shapes))
   ([db ^Shapes shapes]
@@ -80,7 +228,7 @@
 (defn validate-node
   "Validate a single focus `node` of `db` against `shapes` in a read
   transaction. Only shapes targeting the node are checked, making this cheap
-  enough to gate individual writes (e.g. an RDF Patch).
+  enough to gate individual writes (e.g. a change).
 
   The `node` may be a Jena Node, a prefixed keyword (e.g. :dn/synset-999), or
   an IRI in angle brackets. Returns the same result map as `validate`."
@@ -88,6 +236,115 @@
    (validate-node db @shapes node))
   ([db ^Shapes shapes node]
    (shacl/validate db shapes node)))
+
+(defn- owners
+  "The named resources in the Graph `g` that reach the blank node `n`
+  through blank nodes, e.g. the word of a written form."
+  [^Graph g ^Node n]
+  (loop [todo  [n]
+         seen  #{n}
+         found #{}]
+    (if-let [x (peek todo)]
+      (let [new (into []
+                      (comp (map #(.getSubject ^Triple %))
+                            (distinct)
+                            (remove seen))
+                      (.toList (.find g Node/ANY Node/ANY ^Node x)))]
+        (recur (into (pop todo) (filter #(.isBlank ^Node %)) new)
+               (into seen new)
+               (into found (remove #(.isBlank ^Node %)) new)))
+      found)))
+
+(defn- link-result?
+  "Does the `result` only say that a resource doesn't conform to the node
+  shape that its own node shape names with sh:node?
+
+  The named shape reports each of its problems for the resource itself, with
+  the severity of each. This result would repeat them as one violation, also
+  when they only warn."
+  [{:keys [constraint-component path] :as result}]
+  (and (= constraint-component :sh/NodeConstraintComponent)
+       (nil? path)))
+
+(defn- linked-properties
+  "The properties that a rule of `shapes` reads backwards, from a value to
+  what points to it, as a set of Jena Nodes: the values of sh:inversePath."
+  [^Shapes shapes]
+  (let [inverse-path (NodeFactory/createURI
+                       "http://www.w3.org/ns/shacl#inversePath")]
+    (into #{}
+          (map #(.getObject ^Triple %))
+          (.toList (.find (.getGraph shapes) Node/ANY inverse-path Node/ANY)))))
+
+(defn- touched
+  "The nodes of the Graph `union` that the plain changes `made` touch, to be
+  validated: the subject of each changed triple, and for a blank node the
+  named resources that it hangs off, since their shapes cover it.
+
+  The resource that a changed triple points to is touched too when its
+  property is one of `linked` (see linked-properties), e.g. a sense that a
+  synset no longer points to."
+  [^Graph union linked prefixes made]
+  (->> (convert/triples (mapcat #(concat (:retract %) (:add %)) made)
+                        prefixes)
+       (mapcat (fn [^Triple t]
+                 (let [s (.getSubject t)
+                       o (.getObject t)]
+                   (cond-> (if (.isBlank s)
+                             (vec (owners union s))
+                             [s])
+                     (and (.isURI o)
+                          (contains? linked (.getPredicate t)))
+                     (conj o)))))
+       (distinct)))
+
+(defn validate-changes
+  "Validate the `changes` to the dn: graph of `db`, a db of a Dataset,
+  against the editorial shapes, without writing anything, in a read
+  transaction. Returns the same result map as `validate`.
+
+  The changes are made in order on a layer in memory over `db` (see
+  db.change/layer), so each has to match exactly once in the graph that the
+  ones before it leave. Then every node that the changes touch is validated
+  in the union of the graphs. A result that a node already had before the
+  changes is left out.
+
+  The changes of `base` are made first, in the same way, and aren't
+  validated. They are changes that are accepted already, e.g. the ones
+  merged since the release that the db holds.
+
+  With a `deadline`, a time in milliseconds as System/currentTimeMillis
+  returns it, the validation throws a TimeoutException once that time has
+  passed. It looks at the time before each node, so that work which a
+  caller has given up on doesn't go on."
+  ([db changes]
+   (validate-changes db [] changes))
+  ([db base changes]
+   (validate-changes db base changes nil))
+  ([{:keys [prefixes] :as db} base changes deadline]
+   (txn/with-read-transaction db
+     (let [shapes  @editorial-shapes
+           ;; one layer holds the base, and one on top of it the changes
+           based   (:db (db.change/layer db base))
+           {changed :db made :made} (db.change/layer based changes)
+           before  (theo/union-graph based)
+           after   (theo/union-graph changed)
+           found   (fn [db node]
+                     (remove link-result?
+                             (:results (validate-node db shapes node))))
+           ;; a node is only validated as it was when it has results now
+           brought (fn [node]
+                     (when (and deadline
+                                (< deadline (System/currentTimeMillis)))
+                       (throw (TimeoutException. "The check took too long")))
+                     (when-some [now (not-empty (found after node))]
+                       (remove (set (found before node)) now)))
+           results (into []
+                         (mapcat brought)
+                         (touched (theo/jena-graph after)
+                                  (linked-properties shapes) prefixes made))]
+       {:conforms? (empty? results)
+        :results   results}))))
 
 (def baseline-resource
   "schemas/internal/shapes-baseline.edn")
@@ -114,7 +371,7 @@
                     [shape [m n]]))))
         by-shape))
 
-(defn- against-baseline
+(defn against-baseline
   "Add :exceeded to a validation `result` by comparing its :sh/Violation
   results to the known `baseline`; warnings never count against it.
   Also adds :violations (the blocking result count) for logging purposes."

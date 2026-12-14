@@ -1,0 +1,2 @@
+[;; an example for a sense that DanNet doesn't have
+ {:add #{[:dn/sense-e999999 :lexinfo/senseExample #rdf/langstring ["Hunden gør ad postbuddet" "da"]]}}]

@@ -7,6 +7,8 @@
             [dk.cst.dannet.web.app :as app]
             #?(:clj  [dk.cst.dannet.web.ui.error :as error]
                :cljs [dk.cst.dannet.web.ui.error :as error :include-macros true])
+            [dk.cst.dannet.web.ui.edit.changes :as changes]
+            [dk.cst.dannet.web.ui.edit.session :as session]
             [dk.cst.dannet.web.ui.model :as model]
             [dk.cst.dannet.web.ui.page :as page]
             [dk.cst.dannet.web.ui.rdf :as rdf]
@@ -148,9 +150,19 @@
    :sparql    {:render page/sparql :nav-class "w3c"}
    :metadata  {:render page/metadata :nav-class "meta"}
    :relations {:render page/relations :nav-class "wordnet"}
+   :changes   {:render changes/page :nav-class "dannet"}
+   ;; empty until the browser makes the page (see router/on-navigate)
+   :new-entry {:render (constantly nil) :nav-class "dannet"}
    :error     {:render page/error}})
 
-(rum/defc page-shell < rum/reactive
+(rum/defc page-shell
+  < rum/reactive
+    ;; The server renders the first page without the pending work, and the
+    ;; browser has to draw the same HTML before it draws anything else. So
+    ;; the work is only taken up once that page is drawn.
+    {:did-mount (fn [state]
+                  (session/keep-work!)
+                  state)}
   [{:keys [page data prefs]}]
   (let [{:keys [render nav-class]
          :or   {render page/not-found}} (get pages page)
@@ -197,7 +209,12 @@
      ;; the client renders it as class="", which breaks hydration.
      [:div#content (when full-diagram?
                      {:class "full-screen"})
-      [:main
+      ;; The server renders an editor's page without the pending changes,
+      ;; which only the browser has. The content is hidden until they are
+      ;; taken up, so that the values of the data don't show first.
+      [:main (when (and (or (:edit-mode state) (= page :changes))
+                        (not (:kept? state)))
+               {:class "awaiting-changes"})
        (error/try-render (render (assoc opts :nav-class nav-class'))
                          (page/error opts))]
       (page-footer languages)]]))

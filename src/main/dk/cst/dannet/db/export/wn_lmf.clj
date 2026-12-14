@@ -309,6 +309,7 @@
   These hold the rows of each lexical entry, the relation rows of each synset
   and the attributes, definition and examples of each synset."
   [{:keys [dataset inference] :as db}]
+  (release/assert-no-merged-changes db)
   (let [dannet-graph          (theo/named-graph dataset prefix/dn-graph)
         excluded-hypernyms    (excluded-hypernymy dannet-graph)
         excluded-hyponyms     (map-invert-multi excluded-hypernyms)

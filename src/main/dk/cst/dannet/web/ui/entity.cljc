@@ -3,13 +3,15 @@
   (:require [clojure.string :as str]
             [flatland.ordered.map :as fop]
             [rum.core :as rum]
-            [dk.cst.theophrastus.term :as term]
             [dk.cst.dannet.shared :as shared]
             [dk.cst.dannet.prefix :as prefix]
             [dk.cst.dannet.web.i18n :as i18n]
             [dk.cst.dannet.web.section :as section]
             #?(:clj  [dk.cst.dannet.web.ui.error :as error]
                :cljs [dk.cst.dannet.web.ui.error :as error :include-macros true])
+            [dk.cst.dannet.web.ui.edit.header :as header]
+            [dk.cst.dannet.web.ui.edit.row :as row]
+            [dk.cst.dannet.web.ui.origin :as origin]
             [dk.cst.dannet.web.ui.rdf :as rdf]
             [dk.cst.dannet.web.ui.table :as table]
             [dk.cst.dannet.web.ui.tabs :as tabs]
@@ -47,8 +49,11 @@
                      (filter ks entity))))))
 
 (rum/defc entity-header
-  [{:keys [subject languages entity k->label detail-level]
-    :as   opts}]
+  "The header of the page of the entity in `opts`: its label and its IRI. In
+  edit mode, a resource that can't be edited has a grey prefix badge and a
+  padlock before its label, and the header has the controls of edit mode
+  (see ui.edit.header)."
+  [{:keys [subject languages entity k->label detail-level] :as opts}]
   (let [[prefix local-name rdf-uri] (rdf/parse-rdf-term subject)
         ;; Bypass the default use of dns:shortLabel in case the user wants the
         ;; detailed label (usually rdfs:label).
@@ -60,15 +65,11 @@
         select-label* (partial i18n/select-label languages)
         label         (select-label* (k->label subject))
         label-lang    (i18n/lang label)
-        a-titles      [(term/->LangString "Visit this location directly" "en")
-                       (term/->LangString "Besøg denne lokation direkte" "da")]
         uri-only?     (and (not label) (= local-name rdf-uri))
-        uri-link      [:a.rdf-uri {:href  rdf-uri
-                                   :title (str (select-label* a-titles))
-                                   :key   rdf-uri}
-                       (rdf/break-up-uri rdf-uri)]]
+        uri-link      (rdf/uri-link subject opts)
+        locked?       (header/locked? opts)]
     [:header.page-header
-     [:h1
+     [:h1 (when locked? {:class "locked"})
       (rdf/prefix-badge prefix)
       [:span (cond-> {:title (if label
                                (prefix/kw->qname label-key)
@@ -78,6 +79,10 @@
                       :key   subject
                       :lang  label-lang}
                label (assoc :property (prefix/kw->qname label-key)))
+       ;; inside the label, so that it stays by the first word when the
+       ;; label takes several lines
+       (when locked?
+         (header/padlock opts))
        (if label
          (rdf/transform-val label opts)
          (if uri-only?
@@ -89,44 +94,42 @@
                                 (not= label-lang (first languages))))
         [:sup label-lang])]
      (when-not uri-only?
-       (if-let [uri-prefix (and prefix (prefix/prefix->uri prefix))]
-         [:a.rdf-uri {:href  rdf-uri
-                      :title (str (select-label* a-titles))}
-          [:span.rdf-uri__prefix {:key uri-prefix}
-           (rdf/break-up-uri uri-prefix)]
-          [:span.rdf-uri__name {:key local-name}
-           (rdf/break-up-uri local-name)]]
-         uri-link))]))
+       uri-link)
+     (header/controls opts locked?)]))
 
 (rum/defc entity-notes
-  [{:keys [href languages comments inferred inherited supplemented]
-    :as   opts}]
-  (let [format-href #(str href (if (re-find #"\?" href) "&" "?") "format=" %)]
+  [{:keys [href languages comments entity inherited] :as opts}]
+  (let [format-href #(str href (if (re-find #"\?" href) "&" "?") "format=" %)
+        origins     (into #{}
+                          (mapcat (fn [[k v]] (origin/row-origins opts k v)))
+                          entity)]
     [:aside.notes
-     (when (not-empty inferred)
+     (when (contains? origins :inferred)
        [:p.note.desktop-only [:strong "∴ "] (:inference comments)])
      (when (not-empty inherited)
        [:p.note.desktop-only [:strong "† "] (:inheritance comments)])
-     (when (not-empty supplemented)
+     (when (contains? origins :supplemented)
        [:p.note.desktop-only [:strong "↪ "] (:supplemented comments)])
      (when (not-empty (:folded opts))
        [:p.note.desktop-only [:strong "⊑ "] (:entailment comments)])
-     [:p.note
-      [:strong "↓ "]
-      (i18n/da-en languages
-        "hent data som: "
-        "download data as: ")
-      [:a {:href     (format-href "turtle")
-           :type     "text/turtle"
-           :title    "Turtle"
-           :download true}
-       "Turtle"]
-      ", "
-      [:a {:href     (format-href "json-ld")
-           :type     "application/ld+json"
-           :title    "JSON-LD"
-           :download true}
-       "JSON-LD"]]]))
+     ;; a new entry is only in the browser, so the server has no data of it
+     (when href
+       [:p.note
+        [:strong "↓ "]
+        (i18n/da-en languages
+          "hent data som: "
+          "download data as: ")
+        [:a {:href     (format-href "turtle")
+             :type     "text/turtle"
+             :title    "Turtle"
+             :download true}
+         "Turtle"]
+        ", "
+        [:a {:href     (format-href "json-ld")
+             :type     "application/ld+json"
+             :title    "JSON-LD"
+             :download true}
+         "JSON-LD"]])]))
 
 (defn da-en-pos
   [languages pos]
@@ -261,13 +264,15 @@
 
 (def table-view
   "The view of a section as its attribute-value table, which has a border of
-  its own, so the view needs no card."
-  {:id     :table
-   :icon   "table"
-   :label  {:da "tabel" :en "table"}
-   :card?  false
-   :render (fn [subentity opts]
-             (table/attr-val-table opts subentity))})
+  its own, so the view needs no card. It's the view that edit mode shows,
+  since values are edited in the table."
+  {:id        :table
+   :icon      "table"
+   :label     {:da "tabel" :en "table"}
+   :card?     false
+   :editable? true
+   :render    (fn [subentity opts]
+                (table/attr-val-table opts subentity))})
 
 (def summary-tablist
   "The views of the summary card at the top of a synset page."
@@ -349,9 +354,23 @@
       (ordered-subentity opts shared/semantic-rels? entity)
       opts)))
 
+(defn- section-properties
+  "Those of the `properties` that belong in a section with `ks`: a vector of
+  its properties, or a predicate of a [k v] entry."
+  [ks properties]
+  (filter (if (coll? ks) (set ks) #(ks [% nil])) properties))
+
 (rum/defc entity-content
+  "The sections of the page of the entity in `opts`. In edit mode, a section
+  gets the properties that a row can be added for in its table as :addable
+  (see row/addable), and a section without rows is shown when it has any."
   [{:keys [entity]
     :as   opts}]
-  (for [[id ks] (section/page-sections entity)]
-    (when-let [subentity (ordered-subentity opts ks entity)]
-      (rum/with-key (entity-section id subentity opts) id))))
+  (let [addable (row/addable opts)]
+    (for [[id ks] (section/page-sections entity)
+          :let  [subentity (ordered-subentity opts ks entity)
+                 addable'  (seq (section-properties ks addable))]
+          :when (or subentity addable')]
+      (rum/with-key (entity-section id (or subentity {})
+                                    (assoc opts :addable addable'))
+                    id))))

@@ -9,7 +9,7 @@
 
            ;; Our successor to Aristotle, on Jena 6.
            dk.cst/theophrastus            {:git/url "https://github.com/kuhumcst/theophrastus.git"
-                                           :sha     "ec94edad1f6d702d7cfce199b58ffe100f051941"}
+                                           :sha     "fd9865edacdeeedc0e744dd3401e0ab34c5b1ad7"}
            org.clojars.quoll/donatello    {:mvn/version "1.3.6"}
 
            org.flatland/ordered           {:mvn/version "1.15.12"}

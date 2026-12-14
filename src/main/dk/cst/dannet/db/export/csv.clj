@@ -228,6 +228,7 @@
 (defn export-csv!
   "Export the `dannet` dataset to `dir` as CSVW."
   ([{:keys [dataset] :as dannet} dir]
+   (release/assert-no-merged-changes dannet)
    (println "Beginning CSV export of DanNet into" dir)
    (println "----")
    (let [g          (theo/named-graph dataset prefix/dn-graph)

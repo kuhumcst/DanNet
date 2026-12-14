@@ -2,8 +2,8 @@
   "Build the DanNet database from the files of the release it is bootstrapped
   from (release/from); ->dannet is the entry point.
 
-  The h/defn forms and values listed in fn-hashes in ->dannet are hashed into
-  the database name, so changing their code or docstrings triggers a rebuild,
+  The h/defn forms and the values listed in ->db-name are hashed into the
+  database name, so changing their code or docstrings triggers a rebuild,
   while comments do not; a new build step must also be listed there. Inverse
   relations are not asserted but inferred by `reasoner`."
   (:require [clojure.java.io :as io]
@@ -12,11 +12,17 @@
             [taoensso.telemere :as t]
             [dk.cst.theophrastus :as theo]
             [dk.cst.theophrastus.rules :as rules]
+            [dk.cst.theophrastus.shacl :as shacl]
             [dk.cst.theophrastus.tdb2 :as tdb2]
             [dk.cst.theophrastus.txn :as txn]
+            [dk.cst.dannet.change :as change]
+            [dk.cst.dannet.change.repository :as repository]
             [dk.cst.dannet.db.query :as q]
             [dk.cst.dannet.db.query.operation :as op]
             [dk.cst.dannet.db :as db]
+            [dk.cst.dannet.db.change :as db.change]
+            [dk.cst.dannet.db.derived :as derived]
+            [dk.cst.dannet.db.shapes :as shapes]
             [dk.cst.dannet.db.bootstrap.downloads :as downloads]
             [dk.cst.dannet.db.bootstrap.metadata :as md]
             [dk.cst.dannet.db.bootstrap.premon :as premon]
@@ -26,15 +32,7 @@
             [dk.cst.dannet.prefix :as prefix])
   (:import [java.io File]
            [java.time LocalDateTime]
-           [java.time.format DateTimeFormatter]
-           [org.apache.jena.rdf.model Model]))
-
-(h/defn synset-label
-  "The label of a synset given the `labels` of its senses, i.e. the distinct
-  labels sorted and joined, e.g. {hund_1§1; køter_§1}, in the language of
-  `->lang` (md/da or md/en)."
-  [->lang labels]
-  (->lang "{" (str/join "; " (sort (distinct (map str labels)))) "}"))
+           [java.time.format DateTimeFormatter]))
 
 (h/defn add-open-english-wordnet-labels!
   "Generate appropriate labels for the (otherwise unlabeled) OEWN in `dataset`."
@@ -51,7 +49,7 @@
               "Adding OEWN synset labels")
       (->> (reduce collect-rep {} ms)
            (map (fn [[synset labels]]
-                  [synset :rdfs/label (synset-label md/en labels)]))
+                  [synset :rdfs/label (md/en (shared/synset-label labels))]))
            (theo/transact! label-graph))
       (t/log! {:level :debug
                :id    :dannet.bootstrap/oewn-word-labels
@@ -121,21 +119,41 @@
                                  [prefix/cor-graph prefix/cor-uri md/<cor>]
                                  [prefix/cor-sem-graph (str prefix/cor-uri "COR.SEM.") md/<cor-sem>]
                                  [prefix/framenet-graph prefix/framenet-uri md/<framenet>]]]
-    (let [g            (theo/named-graph dataset graph)
-          ^Model model (:model g)
-          subjects     (txn/with-read-transaction model
-                         (->> (iterator-seq (.listSubjects model))
-                              (filter #(.isURIResource %))
-                              (map #(.getURI %))
-                              (filter #(str/starts-with? % ns-uri))
-                              (doall)))]
+    (let [g      (theo/named-graph dataset graph)
+          change (derived/in-scheme g ns-uri scheme)]
       (t/log! {:level :info
                :id    :dannet.bootstrap/add-in-scheme
                :data  {:scheme scheme
-                       :count  (count subjects)}}
+                       :count  (count (:add change))}}
               "Adding skos:inScheme to resources")
-      (db/safe-add! g (for [uri subjects]
-                        [(prefix/uri->rdf-resource uri) :skos/inScheme scheme])))))
+      (derived/write! g change))))
+
+(h/defn regenerate-synset-labels!
+  "Regenerate the rdfs:label of every dn: synset from the labels of its
+  senses (see derived/synset-labels).
+
+  Must run before regenerate-short-labels!, which reads the labels."
+  [dataset]
+  (let [g      (theo/named-graph dataset prefix/dn-graph)
+        change (derived/synset-labels g)]
+    (t/log! {:level :info
+             :id    :dannet.bootstrap/regenerate-synset-labels
+             :data  {:count (count (:add change))}}
+            "Regenerating synset labels")
+    (derived/write! g change)))
+
+(h/defn regenerate-evoked-synsets!
+  "Regenerate the ontolex:evokes links of every dn: word from its senses
+  (see derived/evoked-synsets)."
+  [dataset]
+  (let [g      (theo/named-graph dataset prefix/dn-graph)
+        change (derived/evoked-synsets g)]
+    (t/log! {:level :info
+             :id    :dannet.bootstrap/regenerate-evoked-synsets
+             :data  {:added     (count (:add change))
+                     :retracted (count (:retract change))}}
+            "Regenerating the synsets that words evoke")
+    (derived/write! g change)))
 
 (h/defn regenerate-short-labels!
   "Regenerate every dns:shortLabel from its synset's rdfs:label, ranking the
@@ -172,66 +190,54 @@
         (when ?shortLabel
           [?synset :dns/shortLabel ?shortLabel])))))
 
-(def dangling-oewn-link-changes
-  "The English links of the dn: synsets whose wn:eq_synonym target is missing
-  from OEWN 2025, as the triples to remove and to add.
+(defn release-changes
+  "The merged changes that the build of a release makes, read from `file`,
+  the merged file of a changes repository (see repository/merged). Returns
+  nil between releases and when there is no `file`.
 
-  OEWN 2025 moved proper nouns and genera to Open English Namenet. Their links
-  are removed, but the synsets keep their wn:ili, except {vest_1§1}: it is the
-  compass point and links to it already, so its ILI of the Occident goes too.
-  {chimpanse_§1} links to the species instead of the genus. The OEWN merged
-  the four verb synsets into others as duplicates (see its deprecations.csv),
-  so their links move to the merged synset and their wn:ili becomes its ILI.
-  {blive_§4} links to that synset already."
-  {:remove [[:dn/synset-37515 :wn/eq_synonym :en/oewn-09381255-n] ; Moon
-            [:dn/synset-26945 :wn/eq_synonym :en/oewn-09473312-n] ; Sun
-            [:dn/synset-9045 :wn/eq_synonym :en/oewn-08580157-n]  ; Orient
-            [:dn/synset-32201 :wn/eq_synonym :en/oewn-09293800-n] ; Earth
-            [:dn/synset-38252 :wn/eq_synonym :en/oewn-08700313-n] ; Occident
-            [:dn/synset-38252 :wn/ili :ili/i82570]
-            [:dn/synset-3659 :wn/eq_synonym :en/oewn-02484260-n]  ; genus Pan
-            [:dn/synset-3659 :wn/ili :ili/i48707]
-            [:dn/synset-42945 :wn/eq_synonym :en/oewn-02736899-v] ; stay behind
-            [:dn/synset-42945 :wn/ili :ili/i35320]
-            [:dn/synset-44354 :wn/eq_synonym :en/oewn-02125976-v] ; feel pain
-            [:dn/synset-44354 :wn/ili :ili/i32364]
-            [:dn/synset-44354 :wn/ili :ili/i30704]
-            [:dn/synset-33105 :wn/eq_synonym :en/oewn-00932330-v] ; call to mind
-            [:dn/synset-33105 :wn/ili :ili/i26262]
-            [:dn/synset-13901 :wn/eq_synonym :en/oewn-01643256-v] ; design
-            [:dn/synset-13901 :wn/ili :ili/i29940]]
-   :add    [[:dn/synset-3659 :wn/eq_synonym :en/oewn-02484454-n]  ; chimpanzee
-            [:dn/synset-3659 :wn/ili :ili/i48708]
-            [:dn/synset-44354 :wn/eq_synonym :en/oewn-00064841-v] ; be in pain
-            [:dn/synset-44354 :wn/ili :ili/i22102]
-            [:dn/synset-33105 :wn/eq_synonym :en/oewn-00022092-v] ; call to mind
-            [:dn/synset-33105 :wn/ili :ili/i21876]
-            [:dn/synset-13901 :wn/eq_synonym :en/oewn-01641910-v] ; devise
-            [:dn/synset-13901 :wn/ili :ili/i29933]]})
+  Throws when `file` isn't there or isn't a merged file, and when its
+  changes build on another release than the one that the build starts
+  from."
+  [file]
+  (when (and file (not release/between-releases?))
+    (let [{:keys [changes] :as merged} (repository/read-merged file)]
+      (when (not= release/from (:release merged))
+        (throw (ex-info (str file " is for the release " (:release merged)
+                             ", and the build starts from " release/from)
+                        {:file file :release (:release merged)})))
+      changes)))
 
-(h/defn fix-dangling-oewn-links!
-  "Replace the links of the dn: synsets in `dataset` to synsets missing from
-  OEWN 2025, as listed in dangling-oewn-link-changes.
+(h/defn apply-changes!
+  "Make the `changes` in the dn: graph of `dataset`, in order and in one
+  write transaction.
 
-  The links come from the DanNet 2.2 links to Princeton WordNet. Must run
-  after add-open-english-wordnet!, which supplies the new link targets."
-  [dataset]
+  The changes are validated first (see shapes/validate-changes), so a stale
+  change or one that breaks an editorial rule stops the build, and so does
+  a temporary ID, which must never be released. Must run after
+  add-open-english-wordnet!, since the rules look up the targets of English
+  links."
+  [dataset changes]
+  (when-some [ids (not-empty (change/temporary-ids changes))]
+    (throw (ex-info "The changes of the release have temporary IDs"
+                    {:ids ids})))
   (t/log! {:level :info
-           :id    :dannet.bootstrap/fix-dangling-oewn-links}
-          "Replacing links to synsets missing from OEWN 2025")
-  (let [g        (theo/named-graph dataset prefix/dn-graph)
-        oewn-g   (theo/named-graph dataset prefix/oewn-graph)
-        changes  dangling-oewn-link-changes
-        target?  (fn [[_ p o]]
-                   (and (= :wn/eq_synonym p)
-                        (seq (theo/triples oewn-g [o :rdf/type :ontolex/LexicalConcept]))))
-        counts   {:removed (count (filter #(seq (theo/triples g %)) (:remove changes)))
-                  :targets (count (filter target? (:add changes)))}
-        expected {:removed 17 :targets 4}]
-    (assert (= expected counts)
-            (str "expected OEWN link changes " expected ", found " counts))
-    (theo/retract! g (:remove changes))
-    (db/safe-add! g (:add changes))))
+           :id    :dannet.bootstrap/apply-changes
+           :data  {:count (count changes)}}
+          "Applying the changes of the release")
+  (let [results    (shacl/by-severity (shapes/validate-changes dataset changes))
+        violations (:sh/Violation results)
+        warnings   (:sh/Warning results)
+        g          (theo/named-graph dataset prefix/dn-graph)]
+    (when warnings
+      (t/log! {:level :warn
+               :id    :dannet.bootstrap/change-warnings
+               :data  {:by-shape (shapes/by-shape warnings)}}
+              "The changes of the release give SHACL warnings"))
+    (when violations
+      (throw (ex-info "The changes of the release break the editorial rules"
+                      {:violations violations})))
+    (txn/with-write-transaction g
+      (run! #(db.change/apply-change! g %) changes))))
 
 (h/defn retype-long-literals!
   "Rewrite the xsd:long literals in the graphs of `dataset` as xsd:integer
@@ -262,27 +268,34 @@
                    }")))
 
 (h/defn make-release-changes!
-  "Apply the changes that produce this release, i.e. deletions and additions
-  to either of the export datasets.
+  "Apply the changes that produce this release to `dataset`, i.e. deletions
+  and additions to either of the export datasets. The merged `changes` are
+  among them (see release-changes).
 
   Nothing runs while `to` equals `from`: the database then reproduces the
   release it was bootstrapped from and must stay faithful to it. Setting `to`
   cuts a release and enables the changes below, which are cleared out once that
   release has shipped."
-  [dataset]
-  (when (not= release/from release/to)
+  [dataset changes]
+  (when-not release/between-releases?
     (t/log! {:level :info
              :id    :dannet.bootstrap/release-changes
              :data  {:from release/from :to release/to}}
             "Applying release changes")
 
     ;; ==== Changes for this particular release. ====
-    (fix-dangling-oewn-links! dataset)
+    (when-not changes
+      (t/log! {:level :warn
+               :id    :dannet.bootstrap/no-merged-changes}
+              "No changes file is set, so the release gets no merged changes"))
+    (apply-changes! dataset changes)
     (retype-long-literals! dataset)
 
     ;; ==== Derived data, regenerated for every release. NOT cleared out. ====
     (add-in-scheme! dataset)
-    (regenerate-short-labels! dataset)))
+    (regenerate-synset-labels! dataset)
+    (regenerate-short-labels! dataset)
+    (regenerate-evoked-synsets! dataset)))
 
 (defn ->dataset
   "The db of a dataset of the given `db-type`, :tdb2 or :in-mem, with the
@@ -326,15 +339,26 @@
                   {:mode                        :hybrid
                    :transitive-closure-caching? true}))
 
+(defn release
+  "The release that the `dataset` db holds, i.e. the version that its dn:
+  graph states for the dataset, or nil when it states none."
+  [dataset]
+  (->> (theo/triples (theo/named-graph dataset prefix/dn-graph)
+                     [md/<dn> :owl/versionInfo '_])
+       first
+       last))
+
 (defn dataset->db
-  "The DanNet db map of the `dataset` db: the :dataset itself, the :base union
-  of its named graphs, and the :inference db, which infers with the schemas
-  of `schema-uris` when they are provided and is the :base db otherwise.
+  "The DanNet db map of the `dataset` db: the :dataset itself, its :dn graph,
+  the :base union of its named graphs, and the :inference db, which infers
+  with the schemas of `schema-uris` when they are provided and is the :base
+  db otherwise.
 
   The SPARQL endpoint queries the :base db, since inference is opt-in there."
   [dataset & [schema-uris]]
   (let [base (theo/union-graph dataset)]
     {:dataset   dataset
+     :dn        (theo/named-graph dataset prefix/dn-graph)
      :base      base
      :inference (if schema-uris
                   (let [schema (db/->schema-model schema-uris)]
@@ -437,6 +461,65 @@
                          changefn)
         (zip/delete-file ttl-file)))))
 
+(declare ->dannet)
+
+(defn- form-hash
+  "The hash of the form of the h/defn var `v`. Throws when it has none, since
+  a change to its code would then leave the name of the database as it was."
+  [v]
+  (or (:hash (meta v))
+      (throw (ex-info (str v " has no hash; define it with h/defn")
+                      {:var v}))))
+
+(defn ->db-name
+  "The name of the database that is built from the release `files` and the
+  merged `changes` (see release-changes): a hash of the files, and a hash
+  of the changes with the code and the values that the build uses.
+
+  The code that only a release needs counts for the build of a release
+  alone (see release/between-releases?). Any other database is named after
+  the release that it holds, so a merge renames nothing."
+  [files changes]
+  (let [code         [#'import-release-zips!
+                      #'add-open-english-wordnet!
+                      #'add-open-english-wordnet-labels!
+                      #'add-framenet!
+                      #'premon/premon-index
+                      #'premon/source-triples
+                      #'md/add-dataset-statistics!
+                      #'md/metadata
+                      #'md/update-metadata!
+                      #'->dannet]
+        ;; The hashes of the code don't cover the values that it reads, so a
+        ;; version bump also renames the db.
+        values       [premon/fe-status
+                      premon/frame-relations
+                      premon/fe-relations
+                      prefix/schemas
+                      release/to
+                      release/oewn-version
+                      release/premon-version
+                      release/cor-version
+                      release/cor-ext-version
+                      release/cor-sem-version]
+        release-code (when-not release/between-releases?
+                       [#'make-release-changes!
+                        #'apply-changes!
+                        #'retype-long-literals!
+                        #'add-in-scheme!
+                        #'regenerate-synset-labels!
+                        #'regenerate-short-labels!
+                        #'regenerate-evoked-synsets!
+                        #'derived/in-scheme
+                        #'derived/synset-labels
+                        #'derived/evoked-synsets
+                        #'derived/write!])]
+    (str (h/pos-hash files)
+         "-"
+         (h/pos-hash [(mapv form-hash (concat code release-code))
+                      values
+                      changes]))))
+
 (h/defn ->dannet
   "Create the DanNet db map from the release files in `input-dir`, reusing a
   completed build with the same db-name.
@@ -446,8 +529,10 @@
     :db-type     - :tdb2 or :in-mem; defaults to :in-mem
     :db-path     - where to persist the TDB2 data and the build log
     :schema-uris - the schemas behind the inference model
+    :changes     - the merged file of a changes repository, whose changes
+                   the build of a release makes (see release-changes)
     :refetch?    - first wipe and re-download the release files in input-dir"
-  [& {:keys [^File input-dir db-path db-type schema-uris refetch?]
+  [& {:keys [^File input-dir db-path db-type schema-uris changes refetch?]
       :or   {db-type :in-mem} :as opts}]
   (let [log-path (str db-path "/log.txt")]
     (if input-dir
@@ -455,38 +540,8 @@
       (let [_              (prepare-input-dir! input-dir refetch?)
             files          (->> (file-seq input-dir)
                                 (filter #(re-find #"\.zip$" (.getName ^File %))))
-            fn-hashes      [(:hash (meta #'add-open-english-wordnet!))
-                            (:hash (meta #'add-open-english-wordnet-labels!))
-                            (:hash (meta #'add-framenet!))
-                            (:hash (meta #'premon/premon-index))
-                            (:hash (meta #'premon/source-triples))
-                            (hash premon/fe-status)
-                            (hash premon/frame-relations)
-                            (hash premon/fe-relations)
-                            (:hash (meta #'make-release-changes!))
-                            (hash dangling-oewn-link-changes)
-                            (:hash (meta #'fix-dangling-oewn-links!))
-                            (:hash (meta #'retype-long-literals!))
-                            (:hash (meta #'synset-label))
-                            (:hash (meta #'add-in-scheme!))
-                            (:hash (meta #'regenerate-short-labels!))
-                            (:hash (meta #'md/add-dataset-statistics!))
-                            (:hash (meta #'md/metadata))
-                            (:hash (meta #'md/update-metadata!))
-                            (:hash (meta #'->dannet))
-                            (:hash (meta #'import-release-zips!))
-                            (hash prefix/schemas)
-                            ;; The hashes above cover code, not the values it
-                            ;; reads, so a version bump also renames the db.
-                            release/to
-                            release/oewn-version
-                            release/premon-version
-                            release/cor-version
-                            release/cor-ext-version
-                            release/cor-sem-version]
-            files-hash     (h/pos-hash files)
-            bootstrap-hash (h/pos-hash fn-hashes)
-            db-name        (str files-hash "-" bootstrap-hash)
+            merged         (release-changes changes)
+            db-name        (->db-name files merged)
             full-db-path   (str db-path "/" db-name)
             ;; Written as the final build step below; a directory without it
             ;; is a partial build (e.g. an exception mid-build) and is rebuilt.
@@ -531,7 +586,7 @@
               ;; changes marks it.
               (add-framenet! dataset)
 
-              (make-release-changes! dataset)
+              (make-release-changes! dataset merged)
 
               ;; Runs after the release changes so that the dataset
               ;; statistics reflect the data actually being exported.

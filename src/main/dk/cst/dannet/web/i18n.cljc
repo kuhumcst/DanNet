@@ -26,6 +26,12 @@
     da
     en))
 
+(defn localize
+  "Return the :da of the map `m` when Danish comes first in `languages`,
+  otherwise its :en."
+  [languages m]
+  (da-en languages (:da m) (:en m)))
+
 (def rdf-string?
   "Tests whether the input is an RDF string value."
   (some-fn string? #(instance? LangString %)))
@@ -35,6 +41,14 @@
   [s]
   (when (instance? LangString s)
     (term/lang s)))
+
+(defn with-lang
+  "Return the text of `s` in the language `lang`, or without a language when
+  `lang` is nil."
+  [s lang]
+  (if lang
+    (term/->LangString (str s) lang)
+    (str s)))
 
 ;; TODO: compare with https://www.rfc-editor.org/info/bcp47
 (defn select-label

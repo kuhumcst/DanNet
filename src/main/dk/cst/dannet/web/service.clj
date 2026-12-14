@@ -10,6 +10,7 @@
             [taoensso.telemere :as t]
             [taoensso.telemere.utils :as tu]
             [dk.simongray.ratelimit.pedestal :as ratelimit.pedestal]
+            [dk.cst.dannet.web.edit :as edit]
             [dk.cst.dannet.web.instance :as instance]
             [dk.cst.dannet.web.resources :as res]
             [dk.cst.dannet.web.response :as resp]
@@ -24,40 +25,47 @@
 (defn routes
   []
   (route/expand-routes
-    #{;; Frontend redirects
-      res/root-route
-      res/dannet-route
+    (cond->
+      #{;; Frontend redirects
+        res/root-route
+        res/dannet-route
 
-      ;; See also: middleware/cookies added below as a default interceptor!
-      res/cookies-route
+        ;; See also: middleware/cookies added below as a default interceptor!
+        res/cookies-route
 
-      ;; API and other single content-type routes
-      res/export-route
-      res/schema-download-route
-      res/sparql-route
-      res/metadata-route
-      res/relations-route
+        ;; API and other single content-type routes
+        res/export-route
+        res/schema-download-route
+        res/sparql-route
+        res/metadata-route
+        res/relations-route
 
-      ;; Non-entity routes which support content-negotiation
-      res/markdown-route
-      res/search-route
-      res/autocomplete-route
+        ;; Non-entity routes which support content-negotiation
+        res/markdown-route
+        res/search-route
+        res/autocomplete-route
 
-      ;; Various entity routes which support content-negotiation
-      (res/prefix->entity-route 'dn)
-      (res/prefix->entity-route 'dnc)
-      (res/prefix->entity-route 'dns)
-      (res/prefix->entity-route 'dnt)
-      (res/prefix->entity-route 'dnp)
-      (res/prefix->entity-route 'frame)
-      res/external-entity-route
-      res/unknown-external-entity-route
+        ;; Various entity routes which support content-negotiation
+        (res/prefix->entity-route 'dn)
+        (res/prefix->entity-route 'dnc)
+        (res/prefix->entity-route 'dns)
+        (res/prefix->entity-route 'dnt)
+        (res/prefix->entity-route 'dnp)
+        (res/prefix->entity-route 'frame)
+        res/external-entity-route
+        res/unknown-external-entity-route
 
-      ;; These special routes ensure that we also match the individual dataset
-      ;; or schema resources; can't use the 'prefix->entity-route' for this.
-      (res/prefix->dataset-entity-route 'dn)
-      (res/prefix->dataset-entity-route 'dns)
-      (res/prefix->dataset-entity-route 'dnc)}))
+        ;; These special routes ensure that we also match the individual
+        ;; dataset or schema resources; can't use the 'prefix->entity-route'
+        ;; for this.
+        (res/prefix->dataset-entity-route 'dn)
+        (res/prefix->dataset-entity-route 'dns)
+        (res/prefix->dataset-entity-route 'dnc)
+
+        ;; A change file is checked before it is accepted, also by others.
+        edit/check-route}
+
+      (instance/editor?) (into edit/routes))))
 
 (defn remove-trailing-slash
   [s]
@@ -90,18 +98,26 @@
             "Rate limit exceeded")))
 
 ;; 400 requests/minute based on fingerprinting; only the costly routes count, so
-;; page assets and autocomplete keystrokes don't eat the quota.
+;; page assets and autocomplete keystrokes don't eat the quota. A check of a
+;; change file costs far more than a page, so it has a quota of its own.
 (def dannet-rate-limit-ic
   (let [costly-paths [(prefix/uri->path prefix/dn-uri)
                       prefix/external-path
                       prefix/sparql-path]]
     (io.pedestal.interceptor/interceptor
       (ratelimit.pedestal/rate-limit
-        {:quota  400
-         :window :minute
-         :key    req->composite-key
-         :when   (fn [{:keys [uri]}]
-                   (some #(str/starts-with? uri %) costly-paths))}
+        [{:name   "pages"
+          :quota  400
+          :window :minute
+          :key    req->composite-key
+          :when   (fn [{:keys [uri]}]
+                    (some #(str/starts-with? uri %) costly-paths))}
+         {:name   "check"
+          :quota  10
+          :window :minute
+          :key    req->composite-key
+          :when   (fn [{:keys [uri]}]
+                    (= uri prefix/check-path))}]
         {:on-limit log-rate-limit!}))))
 
 (defn ->service-map
@@ -128,13 +144,27 @@
 
         ;; Extending default interceptors here.
         (http/default-interceptors)
+        ;; Each request reads one view of the data. It is picked by a cookie,
+        ;; so this comes after the cookies interceptor that is added below.
+        (update ::http/interceptors #(cons %2 %1) res/view-ic)
         ;; TODO: consider route-differentiated rate limits instead
         (cond->
           (not shared/development?) (update ::http/interceptors #(cons %2 %1) dannet-rate-limit-ic))
+        (update ::http/interceptors #(cons %2 %1)
+                (res/->cache-ic
+                  (cond-> {:cache-control resp/cache-control}
+                    ;; Development hashes the body instead: reloading a
+                    ;; namespace can change a response without changing data.
+                    (not shared/development?) (assoc :etag res/etag
+                                                     :vary res/vary))))
+        ;; Returns 304 when the browser's cached copy is still valid. It must
+        ;; wrap the cache interceptor to see the ETag that is set there.
+        (update ::http/interceptors #(cons %2 %1) (middleware/not-modified))
         (update ::http/interceptors #(cons %2 %1) trailing-slash)
         (update ::http/interceptors #(cons %2 %1) res/error-ic)
         ;; cons turned the vector into a seq, so conj prepends here too, giving
-        ;; CORS (dev), cookies, error-ic, trailing-slash and rate limit (prod).
+        ;; CORS (dev), cookies, error-ic, trailing-slash, not-modified, cache,
+        ;; rate limit (prod) and the view.
         (update ::http/interceptors conj middleware/cookies)
 
         ;; Make sure we can communicate with the Shadow CLJS app during dev.
@@ -184,22 +214,25 @@
   pre-warming the expanded-entity cache for the largest synsets."
   []
   (async/thread @instance/db @instance/synset-rels (instance/warm-up!)
-                (instance/warm-entity-cache! 25)))
+                (instance/warm-entity-cache! (instance/release-view))))
 
 (defn start []
   (init-logging!)
   (let [service-map (->service-map @conf)]
     (init-db!)
+    (instance/watch-merged!)
     (http/start (http/create-server service-map))))
 
 (defn start-dev []
   (init-logging!)
   (set! NodeValue/VerboseWarnings false)                    ; annoying warnings
   (init-db!)
+  (instance/watch-merged!)
   (reset! server (http/start (http/create-server (assoc (->service-map @conf)
                                                    ::http/join? false)))))
 
 (defn stop-dev []
+  (instance/unwatch-merged!)
   (http/stop @server))
 
 (defn restart []

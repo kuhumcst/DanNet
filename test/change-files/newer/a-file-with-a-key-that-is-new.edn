@@ -1,0 +1,2 @@
+{:format  2
+ :changes [{:add #{[:dn/word-1 :rdfs/comment "x"]}}]}

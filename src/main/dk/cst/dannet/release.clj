@@ -14,11 +14,29 @@
   "2026-10-02")
 
 (def to
-  "The version being produced. Set while the next release's changes are in
-  development (\"SNAPSHOT\" until the target date is known), since a `to`
-  differing from `from` is what enables make-release-changes!; the real
-  version is set at the moment the release is cut."
-  "SNAPSHOT")
+  "The version being produced. Between releases it equals `from`, and a
+  database built from source then holds that release. Setting it to a new
+  version is what produces a release (see `between-releases?`)."
+  "2026-10-02")
+
+(def between-releases?
+  "Whether no release is being produced, i.e. `to` equals `from`. A build
+  then makes none of the changes of the next release."
+  (= from to))
+
+(defn assert-no-merged-changes
+  "Throw when the `dannet` db map has merged changes on top of its release
+  (see with-merged in dk.cst.dannet.web.instance).
+
+  The exports and the statistics call this first. Their files are named
+  after the release, so they have to describe the release alone."
+  [dannet]
+  (when-let [{:keys [release changes]} (:merged dannet)]
+    (throw (ex-info (str "This db map has merged changes on top of the"
+                         " release " release ", so the result wouldn't"
+                         " describe that release. Start DanNet without"
+                         " DANNET_CHANGES and run this again.")
+                    {:release release :merged (count changes)}))))
 
 (def cor-version
   "The COR₁ edition the cor: graph is built from; named in the source file

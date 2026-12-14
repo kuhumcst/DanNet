@@ -6,8 +6,8 @@
   must have changed in some way.
 
   The key functions and data in DanNet have been decorated with hashes.
-  Only the hashes that db.bootstrap/->dannet lists in fn-hashes make up the
-  database name; a change to one of those forms triggers a full rebuild."
+  Only the hashes that db.bootstrap/->db-name lists make up the database
+  name; a change to one of those forms triggers a full rebuild."
   (:require [clojure.walk :as walk])
   (:refer-clojure :exclude [defn]))
 

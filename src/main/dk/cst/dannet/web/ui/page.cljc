@@ -1,6 +1,7 @@
 (ns dk.cst.dannet.web.ui.page
   "The different page types rendered in the DanNet UI."
   (:require [rum.core :as rum]
+            [dk.cst.dannet.entry :as entry]
             [dk.cst.dannet.shared :as shared]
             [dk.cst.dannet.prefix :as prefix]
             [dk.cst.dannet.web.i18n :as i18n]
@@ -17,18 +18,24 @@
 ;; TODO: equivalent class empty http://localhost:3456/dannet/external/semowl/InformationEntity
 ;; TODO: empty definition http://0.0.0.0:3456/dannet/data/synset-42955
 (rum/defc entity
-  [{:keys [entity synset? full-screen subject]
+  "The page of the entity in `opts`. In edit mode, an entry that the pending
+  changes remove as a whole is shown as the data has it, without fields, and
+  its header says that it is :removed?."
+  [{:keys [entity synset? full-screen subject edit-mode changes]
     :as   opts}]
   (let [[_ _ rdf-uri] (rdf/parse-rdf-term subject)
-        typeof (prefix/rdfa-val (:rdf/type entity))]
+        typeof   (prefix/rdfa-val (:rdf/type entity))
+        removed? (and edit-mode (entry/removed? changes subject))
+        shown    (cond-> opts
+                   removed? (assoc :edit-mode false))]
     (if (and synset? full-screen)
       [:article.rdf-resource
        (entity/full-screen-content opts)]
       [:article.rdf-resource (cond-> {:about rdf-uri}
                                typeof (assoc :typeof typeof))
-       (entity/entity-header opts)
-       (entity/entity-content opts)
-       (entity/entity-notes opts)])))
+       (entity/entity-header (assoc opts :removed? removed?))
+       (entity/entity-content shown)
+       (entity/entity-notes shown)])))
 
 (rum/defc search
   [{:keys [languages lemma search-results] :as opts}]
@@ -72,8 +79,8 @@
        [:section {:key (str (or group-key "other"))}
         [:h2 (if (string? title)
                title
-               (i18n/da-en languages (:da title) (:en title)))]
-        [:p.subheading (i18n/da-en languages (:da desc) (:en desc))]
+               (i18n/localize languages title))]
+        [:p.subheading (i18n/localize languages desc)]
         [:table.attr-val
          [:colgroup
           [:col {:aria-label (i18n/da-en languages "RDF-præfix" "RDF prefix")}]
@@ -153,16 +160,18 @@
 (rum/defc error
   "User-friendly error page shown when a page component fails to render.
 
-  When an :anomaly is present in `opts`, it is rendered below the friendly
-  links via `error/anomaly-fallback` to give specific details."
+  With an :anomaly in `opts`, the page shows its message, which opens to
+  show its details."
   [{:keys [languages anomaly] :as opts}]
   [:article.document {:lang (i18n/da-en languages "da" "en")}
    [:h1 (i18n/da-en languages "Noget gik galt" "Something went wrong")]
-   (if anomaly
-     (error/anomaly-fallback anomaly languages)
-     [:p (i18n/da-en languages
-           "Der opstod en fejl under indlæsning af denne side."
-           "An error occurred while loading this page.")])
+   (error/message :error
+                  (if anomaly
+                    (i18n/localize languages (:message anomaly))
+                    (i18n/da-en languages
+                      "Der opstod en fejl under indlæsning af denne side."
+                      "An error occurred while loading this page."))
+                  (:details anomaly))
    [:ul
     [:li [:a {:href "javascript:location.reload()"}
           (i18n/da-en languages "Genindlæs siden" "Reload the page")]
@@ -180,11 +189,16 @@
        " – hvis problemet fortsætter."
        " – if the problem persists.")]]])
 
+(defn not-found-title
+  "The title of the not-found page, for a reader with `languages`."
+  [languages]
+  (i18n/da-en languages "Siden blev ikke fundet" "Page not found"))
+
 (rum/defc not-found
   "User-friendly 404 page shown when a page type is unknown or missing."
   [{:keys [languages] :as opts}]
   [:article.document {:lang (i18n/da-en languages "da" "en")}
-   [:h1 (i18n/da-en languages "Siden blev ikke fundet" "Page not found")]
+   [:h1 (not-found-title languages)]
    [:p (i18n/da-en languages
          "Den side, du leder efter, findes ikke eller er blevet flyttet."
          "The page you're looking for doesn't exist or has been moved.")]

@@ -12,6 +12,7 @@
             [dk.simongray.ratelimit :as ratelimit]
             [dk.cst.dannet.shared :as shared]
             [dk.cst.dannet.web.i18n :as i18n]
+            [dk.cst.dannet.web.instance :as instance]
             [dk.cst.dannet.web.sparql :as sparql]
             [dk.cst.dannet.web.ui :as ui]
             [dk.cst.dannet.prefix :as prefix]
@@ -19,7 +20,8 @@
             [dk.cst.dannet.db.export.json-ld :refer [json-ld-ify]]
             [dk.cst.dannet.db.query :as q])
   (:import [java.io ByteArrayOutputStream]
-           [java.util Date]
+           [java.security MessageDigest]
+           [java.util Date HexFormat]
            [dk.cst.theophrastus.term LangString Literal]
            [flatland.ordered.map OrderedMap]
            [org.apache.jena.query ResultSet]
@@ -28,19 +30,63 @@
            [org.apache.jena.sparql.resultset ResultSetMem]))
 
 (def one-day-cache
+  "Cache-Control value for a response that browsers can cache for a day
+  without revalidating. It is private, so proxies and other shared caches
+  can't store it."
   "private, max-age=86400")
+
+(defn edit-mode?
+  "Is the browser that sent the `request` in edit mode? This is always false
+  on a site without the editor."
+  [request]
+  (boolean (and (instance/editor?)
+                (shared/get-cookie request :edit-mode))))
+
+(defn cache-control
+  "Return the Cache-Control value for the `response` to the `request`.
+
+  Responses can be cached for a day. Two kinds use no-cache instead, which
+  makes the browser revalidate its copy before every use: responses in edit
+  mode, since merging a change file changes the data (see
+  instance/reload-merged!), and files in development."
+  [request {:keys [headers] :as response}]
+  ;; Only file responses have Last-Modified. They need Cache-Control too:
+  ;; without it, browsers guess a lifetime from that date, often several days.
+  (if (get headers "Last-Modified")
+    (if shared/development? "no-cache" one-day-cache)
+    (if (edit-mode? request) "no-cache" one-day-cache)))
+
+(defn weak-etag
+  "Return a weak ETag for `content` (a string or bytes), based on its hash.
+
+  A weak ETag (prefixed with W/) marks responses as equivalent without being
+  byte-for-byte identical. That fits here, since Caddy compresses the body
+  after DanNet has set the ETag."
+  [content]
+  (let [bs (if (string? content)
+             (.getBytes ^String content "UTF-8")
+             content)]
+    (str "W/\""
+         (.formatHex (HexFormat/of)
+                     (.digest (MessageDigest/getInstance "SHA-1") ^bytes bs))
+         "\"")))
 
 ;; https://javascript.plainenglish.io/what-is-cache-busting-55366b3ac022
 (def version-hash
   "Unique versioning of the frontend app; used for cache busting."
   (abs (hash (Date.))))
 
-(def stylesheets
-  "The CSS files in resources/public/css, in load order.
+(defn stylesheets
+  "The CSS files in resources/public/css, in load order. With `editor?`,
+  the styles of the editor are among them, in edit.css.
 
   base.css comes first, since it declares the order of the CSS layers that
-  the other files put their rules in; sparql.css is not in a layer."
-  ["base" "layout" "components" "sparql" "diagrams" "utilities"])
+  the other files put their rules in; sparql.css is not in a layer. edit.css
+  adds to the layer of components.css, so it comes right after that file."
+  [editor?]
+  (concat ["base" "layout" "components"]
+          (when editor? ["edit"])
+          ["sparql" "diagrams" "utilities"]))
 
 (declare ->transit)
 
@@ -56,7 +102,7 @@
   The page value is embedded as Transit, so the client hydrates from the same
   data that the server rendered."
   [{:keys [title prefs] :as page}]
-  (let [{:keys [languages detail-level]} prefs]
+  (let [{:keys [languages detail-level editor?]} prefs]
     (str
       "<!DOCTYPE html>\n"                                   ;; Avoid Quirks Mode
       (rum/render-static-markup
@@ -77,7 +123,7 @@
           [:meta {:charset "UTF-8"}]
           [:meta {:name    "viewport"
                   :content "width=device-width, initial-scale=1.0"}]
-          (for [sheet stylesheets]
+          (for [sheet (stylesheets editor?)]
             [:link {:rel  "stylesheet"
                     :href (str "/css/" sheet ".css?hash=" version-hash)}])
 
@@ -256,6 +302,7 @@
   [request data]
   (assoc data
     :full-screen (shared/get-cookie request :full-screen)
+    :edit-mode (edit-mode? request)
     :detail-level (or (shared/get-cookie request :detail-level)
                       :normal)))
 
@@ -263,12 +310,14 @@
 (defn ->page
   "The page value for `content` and its `page-meta`, which the UI renders.
 
-  A page also carries the user's preferences from the `request`. A response
-  that isn't a page, e.g. autocompletions, has only :data."
+  A page also carries the user's preferences from the `request`, and
+  whether the site has the editor. A response that isn't a page, e.g.
+  autocompletions, has only :data."
   [request content page-meta]
   (cond-> (assoc page-meta :data content)
     (:page page-meta) (assoc :prefs (-> (with-cookies request {})
-                                        (assoc :languages (:languages content))))))
+                                        (assoc :languages (:languages content)
+                                               :editor? (instance/editor?))))))
 
 (defn attachment-header
   "The Content-Disposition header that saves a `content-type` body as a file
