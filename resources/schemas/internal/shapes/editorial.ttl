@@ -11,7 +11,7 @@
 # says otherwise. Severities are policy knobs: sh:Violation blocks a write,
 # sh:Warning only surfaces in the editing UI. The rough rule applied here is
 # that universally clean conventions block while incomplete ones (missing
-# definitions, hypernyms, ontological types) only warn.
+# definitions, hypernyms, ontological types, lexicographer files) only warn.
 #
 # NOTE: property shapes get explicit IRIs; see the note in base.ttl.
 #
@@ -62,6 +62,7 @@ dns:EditorialConceptShape a sh:NodeShape ;
                 dns:EditorialConceptShape-ontologicalTypeValue ,
                 dns:EditorialConceptShape-hypernym ,
                 dns:EditorialConceptShape-lexfile ,
+                dns:EditorialConceptShape-lexfileValue ,
                 dns:EditorialConceptShape-subject ,
                 dns:EditorialConceptShape-hypernymValue,
                 dns:EditorialConceptShape-agent,
@@ -158,10 +159,22 @@ dns:EditorialConceptShape-hypernym a sh:PropertyShape ;
     sh:message "Et redigeret synset bør have en wn:hypernym (rødder og f.eks. adjektiver kan med rette mangle en)."@da ,
                "An edited synset should have a wn:hypernym (roots and e.g. adjectives may legitimately lack one)."@en .
 
+## 747 of 70475 synsets have no lexicographer file (2026-12-15), so a
+## missing one only warns.
+## TODO: make the rule more precise, e.g. should a synset have at most one?
+## 1326 synsets have two, in 11 different pairs such as noun.institution
+## with noun.motive (588 synsets) and noun.food with noun.plant (458).
+dns:EditorialConceptShape-lexfile a sh:PropertyShape ;
+    sh:path wn:lexfile ;
+    sh:minCount 1 ;
+    sh:severity sh:Warning ;
+    sh:message "Et redigeret synset bør have en wn:lexfile."@da ,
+               "An edited synset should have a wn:lexfile."@en .
+
 ## A lexicographer file is a code such as "noun.animal": all 71054 are plain
 ## literals without a language (2026-11-12). Its 52 names all have a part of
 ## speech before the full stop (2026-11-19).
-dns:EditorialConceptShape-lexfile a sh:PropertyShape ;
+dns:EditorialConceptShape-lexfileValue a sh:PropertyShape ;
     sh:path wn:lexfile ;
     sh:datatype xsd:string ;
     sh:pattern "^(noun|verb|adj|adv)\\.[A-Za-z]+$" ;

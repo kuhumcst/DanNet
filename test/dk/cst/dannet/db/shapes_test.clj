@@ -404,13 +404,15 @@ dn:form-1 ontolex:writtenRep \"hund\"@da ."))
           "only the problem that the change brings"))))
 
 (deftest editorial-rules
-  ;; One well-formed entry + sense + synset, incl. an ontological type and a
-  ;; hypernym; each testing block below then submits one offending edit.
+  ;; One well-formed entry + sense + synset, incl. an ontological type, a
+  ;; lexicographer file and a hypernym; each testing block below then submits
+  ;; one offending edit.
   (let [g (util/ttl->dataset (str prefixes "
 dn:synset-1 a ontolex:LexicalConcept ; rdfs:label \"{hund}\"@da ;
   skos:definition \"et dyr\"@da ;
   ontolex:lexicalizedSense dn:sense-1 ;
   dns:ontologicalType dnt:Animal ;
+  wn:lexfile \"noun.animal\" ;
   wn:hypernym dn:synset-2 ;
   skos:inScheme <https://wordnet.dk/dannet/data> .
 dn:synset-2 a ontolex:LexicalConcept ; rdfs:label \"{dyr}\"@da .
@@ -524,7 +526,7 @@ dn:word-3 a ontolex:Word ; rdfs:label \"\\\"kat\\\"\"@da ;
       (is (contains? (entry-set #{[:dn/sense-2 :rdf/type :ontolex/LexicalSense]
                                   [:dn/sense-2 :rdfs/label (->LangString "{fisk_§1}" "da")]})
                      [:dn/sense-2 :dns/EditorialSenseShape-label :sh/Violation])))
-    (testing "a minimal new synset only warns (definition, ontotype, hypernym)"
+    (testing "a minimal new synset only warns (definition, ontotype, hypernym, lexfile)"
       (let [result (shapes/validate-changes
                      g [{:add #{[:dn/synset-3 :rdf/type :ontolex/LexicalConcept]
                                 [:dn/synset-3 :rdfs/label (->LangString "{kat}" "da")]
@@ -537,13 +539,17 @@ dn:word-3 a ontolex:Word ; rdfs:label \"\\\"kat\\\"\"@da ;
         (is (not (shacl/violations? result)))
         (is (= #{:dns/EditorialConceptShape-definition
                  :dns/EditorialConceptShape-ontologicalType
-                 :dns/EditorialConceptShape-hypernym}
+                 :dns/EditorialConceptShape-hypernym
+                 :dns/EditorialConceptShape-lexfile}
                (set (map :source-shape (:results result)))))))
     (testing "a lexicographer file starts with a part of speech"
       (is (contains? (entry-set #{[:dn/synset-1 :wn/lexfile "animal"]})
-                     [:dn/synset-1 :dns/EditorialConceptShape-lexfile
+                     [:dn/synset-1 :dns/EditorialConceptShape-lexfileValue
                       :sh/Violation]))
-      (is (empty? (entry-set #{[:dn/synset-1 :wn/lexfile "noun.animal"]}))))
+      (is (empty? (entry-set #{[:dn/synset-1 :wn/lexfile "noun.Tops"]}))))
+    (testing "a synset that loses its lexicographer file only warns"
+      (is (= #{[:dns/EditorialConceptShape-lexfile :sh/Warning]}
+             (shapes-of {:retract #{[:dn/synset-1 :wn/lexfile "noun.animal"]}}))))
     (testing "a DSL sense ID is digits"
       (is (contains? (entry-set #{[:dn/sense-1 :dns/dslSense "1.a"]})
                      [:dn/sense-1 :dns/EditorialSenseShape-dslSense
@@ -565,7 +571,8 @@ dn:word-3 a ontolex:Word ; rdfs:label \"\\\"kat\\\"\"@da ;
                       [:dn/word-1 :ontolex/sense :dn/new-sense-1]})]
         (is (= #{[:dn/new-synset-1 :dns/EditorialConceptShape-definition :sh/Warning]
                  [:dn/new-synset-1 :dns/EditorialConceptShape-ontologicalType :sh/Warning]
-                 [:dn/new-synset-1 :dns/EditorialConceptShape-hypernym :sh/Warning]}
+                 [:dn/new-synset-1 :dns/EditorialConceptShape-hypernym :sh/Warning]
+                 [:dn/new-synset-1 :dns/EditorialConceptShape-lexfile :sh/Warning]}
                (entry-set (entry "vovse_§1")))
             "the synset has a label and each resource has its scheme")
         (is (contains? (entry-set (entry "{vovse}"))
