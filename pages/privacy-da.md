@@ -1,3 +1,11 @@
 # Privatlivspolitik
 
-Wordnet.dk indsamler ikke data om sine brugere til statistik eller andet. Dog skal du forvente at dit besøg på siden logges, og at der lagres cookies og andre data i det omfang du bruger siden. Eksempelvis lagres dine sprogindstillinger lokalt i din browser, hvis du ændrer sproget.
+Wordnet.dk indsamler ikke data om sine brugere til statistik.
+
+Webserveren logger hvert besøg med dets IP-adresse. Loggen gemmes i 14 dage og bruges til at skelne crawlere fra andre besøgende.
+
+Tre indstillinger gemmes som cookies i din browser, når du ændrer dem:
+
+- sproget
+- detaljeniveauet i etiketterne
+- om et diagram fylder hele siden

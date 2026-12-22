@@ -12,7 +12,6 @@ By reading this guide you will learn how to use [SPARQL](https://www.w3.org/TR/s
 7. [DanNet-specific relations](#dannet-specific-relations)
 8. [Practical tips](#practical-tips)
 9. [Appendix A: The SPARQL editor](#appendix-a-the-sparql-editor)
-10. [Appendix B: Quick overview](#appendix-b-quick-overview)
 
 
 ## What is RDF?
@@ -549,16 +548,3 @@ The **Source** control in the editor selects which model to query:
 Auto works well for most queries, but it can be misleading when a query returns *some* results from the raw model that are not the results you expected. For instance, a query that scans entries across both DanNet and the English WordNet may find matches in the English data (which has explicit `ontolex:isLexicalizedSenseOf` triples) while missing the Danish data entirely (where those triples are inferred). Since the raw model returned a non-empty result, Auto never retries with inference.
 
 When you know your query relies on inferred triples, set the source to *Inferred* explicitly.
-
-
-## Appendix B: Quick overview
-
-**[RDF](#what-is-rdf)** is the data format. All data in DanNet is stored as **triples**, i.e. simple statements of the form `subject predicate object`. For example: *synset-52 has-definition "sødt bagværk…"*. A collection of triples forms a graph.
-
-**[SPARQL](#what-is-sparql)** is the query language for RDF graphs. You write a pattern of triples with unknown **variables** (marked with `?`) and the database finds all matching triples. It's analogous to how SQL queries tables, except here you're querying a graph.
-
-**DanNet** organises its data around three key building blocks ([words, senses, and synsets](#the-dannet-data-model-simplified)), following the structure of the original Princeton WordNet. These are formalised for RDF using the [OntoLex-Lemon](https://www.w3.org/2016/05/ontolex/) standard. The chain is: **Word → Sense → Synset**. A word can have multiple senses, and each sense points to a synset. Synsets are connected to each other through [semantic relations](#exploring-relationships).
-
-Every **RDF resource** (words, senses, synsets) is identified by a **URI** (e.g. `https://wordnet.dk/dannet/data/synset-52`), and you can visit any of them in your browser. Properties like labels, definitions, and relations are all just triples pointing from one URI to another (or to a text value).
-
-With that in mind, the rest of this guide walks through RDF and SPARQL in detail, starting from scratch.

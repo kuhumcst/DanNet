@@ -404,6 +404,33 @@ The file is read against the data, not against the pending changes. When it
 changes a value that a pending change also changes, both changes are kept,
 and the check says that one of them can't be made.
 
+## Why it is built this way
+
+- **The server applies the merged changes, not the browser.** The browser
+  only has the page on the screen, so searches, lookups and removals would
+  still answer from the release.
+- **The database only holds the release.** A rebuild at every merge would
+  give every blank node a new label and break the pending changes to them.
+- **The check starts from the release and gets its base in the request.**
+  The check job sends every merged change as the base, so on the merged
+  view they would be applied twice.
+- **Edit mode is the only switch between the two views.** A second switch
+  would add two combinations that have no use.
+- **The site reads the merged file once a minute.** A webhook needs a secret
+  and a route that GitHub can reach, which a site on your own computer
+  doesn't have.
+- **A blank node from a merged change is labelled after its change file.**
+  Its position in `merged.edn` shifts when another file is merged.
+- **The merge job hands out the permanent IDs.** An ID made in the browser
+  would need a random part to be unique.
+
+The costs:
+
+- You need a GitHub account.
+- Proposals and their authors are public for good.
+- Unfinished work is in one browser.
+- Readers wait for a release to see a merged change.
+
 ## Tests
 
 The data of the editor and its components are in separate namespaces, so

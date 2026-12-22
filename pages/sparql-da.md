@@ -12,7 +12,6 @@ Ved at læse denne guide lærer du at bruge [SPARQL](https://www.w3.org/TR/sparq
 7. [DanNet-specifikke relationer](#dannet-specifikke-relationer)
 8. [Praktiske tips](#praktiske-tips)
 9. [Appendiks A: SPARQL-editoren](#appendiks-a-sparql-editoren)
-10. [Appendiks B: Hurtig oversigt](#appendiks-b-hurtig-oversigt)
 
 
 ## Hvad er RDF?
@@ -549,16 +548,3 @@ Den offentlige DanNet-triplestore indeholder både eksplicit erklærede tripler 
 Auto fungerer godt til de fleste forespørgsler, men kan være misvisende, når en forespørgsel returnerer *nogle* resultater fra den rå model, som ikke er de resultater man forventede. For eksempel kan en forespørgsel der scanner ord på tværs af både DanNet og det engelske WordNet finde matches i de engelske data (som har eksplicitte `ontolex:isLexicalizedSenseOf`-tripler), mens den helt overser de danske data (hvor disse tripler er infererede). Da den rå model returnerede et ikke-tomt resultat, prøver Auto aldrig igen med inferens.
 
 Når man ved, at ens forespørgsel afhænger af infererede tripler, bør man eksplicit sætte kilden til *Afledt*.
-
-
-## Appendiks B: Hurtig oversigt
-
-**[RDF](#hvad-er-rdf)** er dataformatet. Alle data i DanNet er gemt som **tripler**, dvs. simple udsagn af formen `subjekt prædikat objekt`. For eksempel: *synset-52 har-definitionen "sødt bagværk…"*. En samling af tripler udgør en graf.
-
-**[SPARQL](#hvad-er-sparql)** er forespørgselssproget for RDF-grafer. Man skriver et mønster af tripler med ubekendte **variabler** (markeret med `?`), og databasen finder så alle matchende tripler. Det svarer til hvordan SQL kan lave forespørgsler i tabeller, hvor man så her bare laver en mod en graf.
-
-**DanNet** organiserer sine data omkring tre centrale byggesten ([ord, betydninger og synsets](#dannets-datamodel-forenklet)), der følger strukturen fra det oprindelige Princeton WordNet. Disse er formaliseret for RDF vha. [OntoLex-Lemon](https://www.w3.org/2016/05/ontolex/)-standarden. Kæden er: **Ord → Betydning → Synset**. Et ord kan have flere betydninger, og hver betydning peger på et synset. Synsets er forbundet med hinanden gennem [semantiske relationer](#udforsk-relationer).
-
-Enhver **RDF-ressource** (ord, betydninger, synsets) er identificeret ved en **URI** (f.eks. `https://wordnet.dk/dannet/data/synset-52`), og man kan besøge dem alle i sin browser. Egenskaber som etiketter, definitioner og relationer er alle blot tripler der peger fra én URI til en anden (eller til en tekstværdi).
-
-Med dette in mente gennemgår resten af denne guide RDF og SPARQL i detaljer, startende fra bunden.

@@ -1,5 +1,5 @@
 (ns dk.cst.dannet.db.export.dmlex
-  "DMLex export functionality. See doc/dmlex/plan.md for the conversion rules.
+  "DMLex export functionality. See doc/dmlex/export.md for the conversion rules.
 
   The intermediate structure is a single map using the DMLex property names as
   keys, e.g. {:langCode \"da\" :entries [{:headword \"hund\" :senses [...]}]}.
@@ -755,10 +755,10 @@
                         "unormeret")]))))
 
 (defn sentiment-labels
-  "Subject -> its sentiment label tags, e.g. [\"Positive\" \"2\"]. The fault
-  conditions of plan section 14.2 apply: a subject with more than one polarity
-  gets no labels at all, and a subject with more than one value, or with a
-  value that disagrees with its polarity, keeps the polarity label only."
+  "Subject -> its sentiment label tags, e.g. [\"Positive\" \"2\"]. A subject
+  with more than one polarity gets no labels at all, and a subject with more
+  than one value, or with a value that disagrees with its polarity, keeps the
+  polarity label only."
   [sentiment]
   (into {}
         (for [[subject rows] (group-by '?subject sentiment)
@@ -897,8 +897,8 @@
 
 (defn ->source-label-tag
   "The labelTag that carries the DDO source `url` of a DanNet `resource` (a
-  sense or a word) as its sameAs, following the identity-register
-  convention of plan section 5.3. The tag is the resource name, which equals
+  sense or a word) as its sameAs, as the synset tags carry the synset URI
+  (see ->synset-label-tag). The tag is the resource name, which equals
   the id of the DMLex object that carries the label; `for` names that object
   kind."
   [for resource url]
@@ -1382,8 +1382,8 @@
          :for         "sense"
          :description (pattern-description-of pattern)
          :sameAs      [(str (prefix/prefix->uri 'dnp) pattern)]})
-      ;; The DDO source register of section 9.12: one tag per sourced entry
-      ;; and sense, in the order of the entries.
+      ;; The DDO source register: one tag per sourced entry and sense, in the
+      ;; order of the entries.
       (for [[word _] word->senses
             :when (and (headword-of word)
                        (source-of word))]

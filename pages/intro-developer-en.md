@@ -66,8 +66,7 @@ Additional developer-oriented documentation:
 
 * [Python examples][examples] — tutorial and example scripts for working with DanNet in Python
 * [SPARQL guide][SPARQL guide] — a hands-on introduction to querying DanNet with SPARQL
-* [Querying DanNet][queries] — SPARQL, Clojure, and graph traversal
-* [Sense/synset label format][label-rewrite]
+* [Sense/synset label format][label-format]
 * [Design rationale][rationale]
 
 [home]: https://wordnet.dk "DanNet"
@@ -98,6 +97,5 @@ Additional developer-oriented documentation:
 [examples]: https://github.com/kuhumcst/DanNet/tree/master/examples "Python example scripts"
 [downloads]: /dannet/page/downloads "Dataset downloads"
 [releases]: https://github.com/kuhumcst/DanNet/releases "Past releases"
-[queries]: /dannet/page/queries "Querying DanNet"
-[label-rewrite]: /dannet/page/label-rewrite "Synset/sense label format"
+[label-format]: /dannet/page/label-format "Sense and synset labels"
 [rationale]: /dannet/page/rationale "Design rationale"

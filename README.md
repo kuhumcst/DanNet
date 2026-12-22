@@ -43,7 +43,7 @@ for synset in wn.synsets('kage'):
 While every format includes all synsets/senses/words, the CSV, WN-LMF and DMLex variants do *not* include every data point:
 - **CSV**: Some data is lost when converting from an open graph to fixed tables.
 - **WN-LMF**: Only official GWA relations are included per the standard (proprietary DanNet relations from the [DanNet schema](/resources/schemas/internal/dannet-schema.ttl) are excluded).
-- **DMLex**: Combines DanNet with COR, DDS and COR.SEM in one file. Relations to other datasets are not included. See [doc/dmlex/plan.md](/doc/dmlex/plan.md) for the conversion rules.
+- **DMLex**: Combines DanNet with COR, DDS and COR.SEM in one file. Relations to other datasets are not included. See [doc/dmlex/export.md](/doc/dmlex/export.md) for the conversion rules.
 
 For the complete dataset, use the RDF format or browse at [wordnet.dk](https://wordnet.dk).
 
@@ -122,7 +122,18 @@ The production deployment at wordnet.dk consists of three services managed via D
 
 ### Clojure Support
 
-DanNet can be queried in various ways from Clojure (see [queries.md](pages/queries-en.md)). Apache Jena transactions are built-in and enable persistence via the [TDB 2](https://jena.apache.org/documentation/tdb2/) layer.
+From Clojure, you query DanNet with SPARQL through Theophrastus. A query returns a vector of maps from variable to value, with IRIs as keywords, and it needs no PREFIX lines for DanNet's own prefixes. Pass values as bindings, not as SPARQL text:
+
+```clojure
+(require '[dk.cst.theophrastus :as theo])
+
+(theo/q db
+        "SELECT ?label WHERE { ?synset rdfs:label ?label }"
+        {'?synset :dn/synset-3047})
+; => [{?label #rdf/langstring ["{hund_1§1}" "da"]}]
+```
+
+The [TDB 2](https://jena.apache.org/documentation/tdb2/) database needs a transaction for every read and write. Each `theo/q` call runs in a read transaction of its own. To group several calls in one, use `with-transaction` or `with-read-transaction` from `dk.cst.theophrastus.txn`.
 
 ### Web Application
 
@@ -167,6 +178,8 @@ DanNet requires Java and Clojure's [official CLI tools](https://clojure.org/guid
 
 Most changes can be tried in the REPL without restarting the web service. Run the tests with `clojure -X:validate:test`, where the `:validate` alias adds the validators that the DMLex tests need.
 
+An AI assistant can share the nREPL with your editor. See [ai-stuff](https://github.com/simongray/ai-stuff) for the setup.
+
 ### Running the Editor
 
 The [editor](doc/editor.md) is turned off by default. It needs the changes that have been merged since the last release, which are stored in a separate repository: [kuhumcst/DanNet-changes](https://github.com/kuhumcst/DanNet-changes).
@@ -205,6 +218,24 @@ shadow-cljs --aliases :frontend release app
 clojure -T:build org.corfield.build/uber :lib dk.cst/dannet :main dk.cst.dannet.web.service :uber-file "\"dannet.jar\""
 java -jar -Xmx4g dannet.jar
 ```
+
+### Running the Site as in Production
+
+Run the production image with the limits of the server (2 cores, 3.5 GB), e.g. to measure memory use:
+
+```shell
+docker build -f docker/dannet/Dockerfile -t dannet-trial .
+docker run --memory=3.5g --cpus=2 -p 3456:3456 \
+  -v dannet-trial-db:/etc/dannet/db \
+  -v "$PWD/bootstrap:/etc/dannet/bootstrap:ro" \
+  -v "$PWD/export:/etc/dannet/export:ro" \
+  dannet-trial
+```
+
+- The volume `dannet-trial-db` holds a copy of a database folder from `db/tdb2/` and of `log.txt`.
+- Add `-e DANNET_CHANGES=https://github.com/kuhumcst/DanNet-changes` for the editor.
+- A client gets 400 pages a minute, so a load script has to vary its `User-Agent` header.
+- Read the heap in use with `jcmd <pid> GC.run` and then `jcmd <pid> GC.heap_info` in the container.
 
 ### Memory Requirements
 
@@ -268,10 +299,9 @@ When releasing a new version of the database:
    Make sure that the variable is set: otherwise the build only logs a warning
    and the release is built without those changes.
 
-   The release notes in [pages/releases-en.md](pages/releases-en.md) and
-   [pages/releases-da.md](pages/releases-da.md) collect the changes of the next
-   release under the heading SNAPSHOT. Replace that heading with the new
-   version.
+   Replace the SNAPSHOT heading of the release notes
+   ([pages/releases-en.md](pages/releases-en.md) and
+   [pages/releases-da.md](pages/releases-da.md)) with the new version.
 
 2. Build the database via REPL in `dk.cst.dannet.web.service`:
    ```clojure
@@ -355,3 +385,8 @@ When releasing a new version of the database:
    the files still say which IDs are taken. The merge job then writes the new
    version into `merged.edn`, which a site or a build with another release
    refuses. This readies the next cycle.
+
+   Move the files only after the site runs the new release (step 9), or
+   pull requests are checked without the changes that are about to be
+   released. Leave a file in `changes/` if it was merged after the build in
+   step 2.

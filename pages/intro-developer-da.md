@@ -66,8 +66,7 @@ Yderligere udviklerorienteret dokumentation:
 
 * [Python-eksempler][examples] — tutorial og eksempler til at arbejde med DanNet i Python
 * [SPARQL-guide][SPARQL guide] — en praktisk introduktion til at forespørge DanNet med SPARQL
-* [Forespørgsler i DanNet][queries] (en) — SPARQL, Clojure og graftraversering
-* [Sense/synset-labelformat][label-rewrite] (en)
+* [Sense/synset-labelformat][label-format]
 * [Rationale][rationale] (en)
 
 [home]: https://wordnet.dk "DanNet"
@@ -98,6 +97,5 @@ Yderligere udviklerorienteret dokumentation:
 [examples]: https://github.com/kuhumcst/DanNet/tree/master/examples "Python-eksempler"
 [downloads]: /dannet/page/downloads "Download datasæt"
 [releases]: https://github.com/kuhumcst/DanNet/releases "Tidligere udgivelser"
-[queries]: /dannet/page/queries "Forespørgsler i DanNet"
-[label-rewrite]: /dannet/page/label-rewrite "Synset/sense-labelformat"
+[label-format]: /dannet/page/label-format "Etiketter for betydninger og synsets"
 [rationale]: /dannet/page/rationale "Rationale"

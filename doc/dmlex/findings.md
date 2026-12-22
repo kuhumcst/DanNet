@@ -1,8 +1,9 @@
 # What we learned about DMLex when we implemented it
 
-This document is the companion to `plan.md`. The plan says what the export
-does. This document says what surprised us on the way, and why. Each entry must
-be readable months later, by a reader who does not know the schemas.
+This document is the companion to [export.md](export.md), which says what
+the export does. This document says what surprised us on the way, and why.
+Each entry must be readable months later, by a reader who does not know the
+schemas.
 
 The findings are from August 2026, when the export held DanNet, COR and the
 sentiment data. The COR.SEM data and the English equivalents were added to

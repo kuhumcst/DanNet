@@ -1,6 +1,6 @@
 (ns dk.cst.dannet.change.repository
   "The jobs of the repository that holds the change files of the next
-  release, apart from the code (see doc/editor-phase-3-direction.md).
+  release, apart from the code (see doc/editor.md).
 
   A change file is proposed there as a pull request. The check job asks a
   DanNet site whether the file can be merged. Once it is merged, the accept

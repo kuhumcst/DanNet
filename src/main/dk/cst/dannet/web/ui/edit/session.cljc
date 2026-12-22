@@ -241,8 +241,7 @@
 
 ;; TODO: a browser can empty its storage by itself, e.g. Safari after seven
 ;; days without a visit, and changes that weren't saved as a file are then
-;; gone. A backup on the server is laid out under "Later" in
-;; doc/editor-phase-3-direction.md, and isn't decided.
+;; gone. A backup on the server is laid out in issue #233, and isn't decided.
 (defn keep-work!
   "Take up the pending work in the browser's storage, and keep the storage
   up to date with the session from now on.

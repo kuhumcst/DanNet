@@ -12,7 +12,7 @@ Ud over de standardiserede WordNet-relationer såsom hyperonymi, hyponymi og mer
 Denne udgave (2023–) er en større omskrivning. Dataene er konverteret til en RDF-native repræsentation ved hjælp af [Ontolex-lemon][Ontolex]-standarden med [GWA-relationer][GWA], ca. 5.000 nye betydninger (primært adjektiver) er tilføjet, og mange uregelmæssigheder fra det gamle DanNet er rettet. Såkaldte "supersenses" er tilføjet på baggrund af SemDaX-korpussets mapping. En detaljeret ændringsliste er tilgængelig på [udgivelsessiden][releases].
 
 ## Standarder og interoperabilitet
-DanNet er i overensstemmelse med [Global WordNet Association][GWA]s interoperabilitetsstandarder og bruger [Ontolex-lemon][Ontolex]-modellen, hvilket gør det muligt at koble det til [Princeton WordNet][PWN], [Open English WordNet][OEWN] og WordNets for andre sprog via [Collaborative Interlingual Index][CILI]. Det integrerer også med danske ressourcer som [COR][COR] (Det Centrale Ordregister) og [DDS][DDS] (Det Danske Sentimentleksikon). [Sense/synset-labelformatet][label-rewrite] er dokumenteret separat.
+DanNet er i overensstemmelse med [Global WordNet Association][GWA]s interoperabilitetsstandarder og bruger [Ontolex-lemon][Ontolex]-modellen, hvilket gør det muligt at koble det til [Princeton WordNet][PWN], [Open English WordNet][OEWN] og WordNets for andre sprog via [Collaborative Interlingual Index][CILI]. Det integrerer også med danske ressourcer som [COR][COR] (Det Centrale Ordregister) og [DDS][DDS] (Det Danske Sentimentleksikon). [Sense/synset-labelformatet][label-format] er dokumenteret separat.
 
 ## Udforskning af DanNet
 Du kan gennemse ressourcen på [wordnet.dk][home] via søgefeltet. Hver synset-side viser ordets forskellige betydninger med definitioner, brugseksempler og et radialdiagram, der visualiserer de semantiske relationer, der udgår fra synsettet. Du kan klikke på et hvilket som helst relateret begreb for at udforske videre.
@@ -48,5 +48,5 @@ Se universitetets [projektside][projectpage], hvis du vil citere DanNet eller fi
 [pywn]: https://github.com/goodmami/wn "Python wn-biblioteket"
 [downloads]: /dannet/page/downloads "Download datasæt"
 [releases]: /dannet/page/releases "Tidligere udgivelser"
-[label-rewrite]: /dannet/page/label-rewrite "Sense/synset-labelformat"
+[label-format]: /dannet/page/label-format "Etiketter for betydninger og synsets"
 [projectpage]: https://cst.ku.dk/projekter/dannet "DanNet-projektsiden"
