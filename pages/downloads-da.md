@@ -4,9 +4,9 @@ Du kan udforske DanNet direkte her på wordnet.dk, men du kan også downloade vo
 - [RDF-udgave][DanNet RDF] - fuldt datasæt (på nær afledte data)
 - [CSV-udgave][DanNet CSV] - alternativt datasæt
 - [WN-LMF-udgave][DanNet WN-LMF] - alternativt datasæt, begrænset til WN-LMF-relationer
-- [DMLex-udgave][DanNet DMLex] - alternativt datasæt med COR og DDS inkluderet ([engelsk variant][DanNet DMLex en])
+- [DMLex-udgave][DanNet DMLex] - alternativt datasæt med COR, COR.SEM og DDS inkluderet ([engelsk variant][DanNet DMLex en])
 
-DanNet er også integreret med [COR][COR] og [DDS][DDS], samt det [engelske WordNet][OEWN] (du kan hente deres datasæt fra deres egen side) som vi har udvidet med RDF-etiketter, der minder om dem brugt i DanNet. Disse alternative RDF-datasæt kan ligeledes downloades her på siden, hver under sin egen licens:
+DanNet er også integreret med [COR][COR], COR.SEM, FrameNet og [DDS][DDS], samt det [engelske WordNet][OEWN] (du kan hente deres datasæt fra deres egen side) som vi har udvidet med RDF-etiketter, der minder om dem brugt i DanNet. Disse alternative RDF-datasæt kan ligeledes downloades her på siden, hver under sin egen licens:
 
 - [COR-integration][COR-integration] (udgives under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/))
 - [COR.SEM-integration][COR.SEM-integration] (udgives under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/))
@@ -20,13 +20,6 @@ Alle udgaver af denne iteration af DanNet kan derudover downloades fra vores [re
 
 > **BEMÆRK:** I tidligere versioner af DanNet kunne du derudover hente en komplet kopi af alle data der kunne tilgås på wordnet.dk/dannet, inklusiv logisk afledte data og tilknyttede RDF-skemaer. Desværre har dette vist sig at være for ressourcekrævende at generere som en del af en almindelig DanNet-udgivelse. Vi vil forsøge at ændre på dette i fremtiden.
 
-[DSL]: https://dsl.dk/ "Dansk Sprog- og Litteraturselskab"
-[CST]: https://cst.ku.dk/ "Center for Sprogteknologi (Københavns Universitet)"
-[Carlsbergfondet]: https://www.carlsbergfondet.dk/da "Carlsbergfondet"
-[WordNet]: https://wordnet.princeton.edu/ "What is WordNet?"
-[Ontolex]: https://www.w3.org/2016/05/ontolex/ "Lexicon Model for Ontologies"
-[GWA RDF]: https://globalwordnet.github.io/schemas/#rdf "GWA RDF schema"
-[GWA]: http://globalwordnet.org/ "Global WordNet Association"
 [COR]: http://ordregister.dk "Det Centrale Ordregister"
 [DDS]: https://github.com/dsldk/danish-sentiment-lexicon "Det Danske Sentimentleksikon"
 [OEWN]: https://en-word.net/ "Open English WordNet"

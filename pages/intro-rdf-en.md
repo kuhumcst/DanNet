@@ -4,7 +4,7 @@
 * [Linguist](/dannet/page/intro-linguist)
 
 # What is DanNet?
-DanNet is a Danish WordNet published as Linked Open Data, modelled with [Ontolex-lemon][Ontolex] and the [GWA ontology][GWA RDF]. It currently contains ~70K synsets, ~70K senses, and ~62K lexical entries. It was created by the [Centre for Language Technology][CST] (University of Copenhagen) and [Dansk Sprog- og Litteraturselskab][DSL], supported by the [Carlsberg Foundation][Carlsbergfondet], and is available at [wordnet.dk][home].
+DanNet is a Danish WordNet published as Linked Open Data, modelled with [Ontolex-lemon][Ontolex] and the [GWA ontology][GWA RDF]. It currently contains ~70K synsets, ~77K senses, and ~62K lexical entries. It was created by the [Centre for Language Technology][CST] (University of Copenhagen) and [Det Danske Sprog- og Litteraturselskab][DSL], supported by the [Carlsberg Foundation][Carlsbergfondet], and is available at [wordnet.dk][home].
 
 ## RDF architecture
 The WordNet data in DanNet maps to the [Ontolex-lemon][Ontolex] types:
@@ -17,16 +17,18 @@ The WordNet data in DanNet maps to the [Ontolex-lemon][Ontolex] types:
 ![Ontolex-lemon representation](/images/ontolex.png "The Ontolex-lemon representation of a WordNet")
 
 ### DanNet namespaces
-The core of DanNet consists of three namespaces, with a fourth providing custom SPARQL functions:
+DanNet has the following namespaces of its own, of which `dnf:` provides custom SPARQL functions:
 
 | Prefix | URI | Purpose                                            |
 |--------|-----|----------------------------------------------------|
 | `dn:` | `https://wordnet.dk/dannet/data/` | [Dataset instances](/dannet/data)                  |
-| `dnc:` | `https://wordnet.dk/dannet/concepts/` | EuroWordNet [ontological types](/dannet/concepts)  |
+| `dnc:` | `https://wordnet.dk/dannet/concepts/` | EuroWordNet [concepts](/dannet/concepts) in the ontological types |
+| `dnt:` | `https://wordnet.dk/dannet/types/` | Ontological types                                  |
+| `dnp:` | `https://wordnet.dk/dannet/patterns/` | Polysemy patterns                                  |
 | `dns:` | `https://wordnet.dk/dannet/schema/` | DanNet [schema](/dannet/schema) definitions        |
 | `dnf:` | `https://wordnet.dk/dannet/function/` | Custom [SPARQL][SPARQL guide] similarity functions |
 
-Semantic relations use the standard `wn:` relations (e.g. `wn:hypernym`, `wn:meronym`) supplemented by DanNet-specific relations defined in `dns:` (e.g. `dns:usedFor`, `dns:involvedAgent`). The full set of relations is defined in the [DanNet schema][dns-schema].
+Semantic relations use the standard `wn:` relations (e.g. `wn:hypernym`, `wn:meronym`) supplemented by DanNet-specific relations defined in `dns:` (e.g. `dns:usedFor`, `dns:orthogonalHypernym`). The full set of relations is defined in the [DanNet schema][dns-schema].
 
 The `dnf:` namespace provides custom SPARQL functions for taxonomy-based synset similarity. `dnf:path`, `dnf:lch` (Leacock-Chodorow) and `dnf:wup` (Wu-Palmer) each score how close two synsets sit in the hypernym hierarchy. See the [SPARQL guide][SPARQL guide] for usage.
 
@@ -46,10 +48,10 @@ curl -H "Accept: text/turtle" https://wordnet.dk/dannet/data/synset-5028
 ```
 
 ## Interlinking
-DanNet uses the [Collaborative Interlingual Index][CILI] (CILI) as a common interlinking mechanism across WordNets. It also integrates with [COR][COR] (Det Centrale Ordregister), [DDS][DDS] (Det Danske Sentimentleksikon), and the [Open English WordNet][OEWN]. Companion RDF datasets for these integrations are available on the [downloads page][downloads].
+DanNet uses the [Collaborative Interlingual Index][CILI] (CILI) as a common interlinking mechanism across WordNets. It also integrates with [COR][COR] (Det Centrale Ordregister) and its sense inventory COR.SEM, [DDS][DDS] (Det Danske Sentimentleksikon), FrameNet, and the [Open English WordNet][OEWN]. Companion RDF datasets for these integrations are available on the [downloads page][downloads].
 
 ## Datasets
-All DanNet datasets are published under the [CC BY-SA 4.0][license] license and can be downloaded from the [downloads page][downloads] in RDF/Turtle, CSV, and WN-LMF XML. All releases are also available on the [Github releases page][releases].
+All DanNet datasets are published under the [CC BY-SA 4.0][license] license and can be downloaded from the [downloads page][downloads] in RDF/Turtle, CSV, WN-LMF XML and DMLex. All releases are also available on the [Github releases page][releases].
 
 ## Public access
 
@@ -72,12 +74,11 @@ WHERE
 An [MCP server][mcp] enables integration with AI tools. The public API generally returns data as [JSON-LD][JSON-LD].
 
 [home]: https://wordnet.dk "DanNet"
-[DSL]: https://dsl.dk/ "Dansk Sprog- og Litteraturselskab"
+[DSL]: https://dsl.dk/ "Det Danske Sprog- og Litteraturselskab"
 [CST]: https://cst.ku.dk/english "Centre for Language Technology (University of Copenhagen)"
 [Carlsbergfondet]: https://www.carlsbergfondet.dk/en "The Carlsberg Foundation"
 [Ontolex]: https://www.w3.org/2016/05/ontolex/ "Lexicon Model for Ontologies"
 [GWA RDF]: https://globalwordnet.github.io/schemas/#rdf "GWA RDF schema"
-[GWA]: http://globalwordnet.org/ "Global WordNet Association"
 [COR]: http://ordregister.dk "Det Centrale Ordregister"
 [DDS]: https://github.com/dsldk/danish-sentiment-lexicon "Det Danske Sentimentleksikon"
 [OEWN]: https://en-word.net/ "Open English WordNet"
@@ -88,8 +89,6 @@ An [MCP server][mcp] enables integration with AI tools. The public API generally
 [sparql]: /dannet/sparql "SPARQL endpoint"
 [SPARQL guide]: /dannet/page/sparql "SPARQL guide"
 [mcp]: /dannet/page/mcp "MCP server"
-[jena]: https://jena.apache.org/ "Apache Jena"
 [rdfa]: https://www.w3.org/TR/rdfa-primer/ "RDFa"
-[Github]: https://github.com/kuhumcst/DanNet "The Github project page"
 [JSON-LD]: https://json-ld.org/ "JSON for Linking Data"
 [dns-schema]: /schema/dns "DanNet schema"

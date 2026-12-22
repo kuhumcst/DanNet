@@ -6,7 +6,7 @@
 # Hvad er DanNet?
 DanNet er det danske WordNet: en omfattende leksikalsk-semantisk ressource, der grupperer danske ord i synonymgrupper (synsets) forbundet via en lang række semantiske relationer. Det indeholder i øjeblikket ca. 70.000 synsets, der dækker ca. 62.000 ord.
 
-Ud over de standardiserede WordNet-relationer såsom hyperonymi, hyponymi og meronymi indeholder DanNet en bred vifte af relationer arvet fra [EuroWordNet][EWN]-traditionen, herunder `involved_agent`, `used_for`, `has_mero_part`, `is_caused_by` og domæneassociationer. Det er skabt af [Center for Sprogteknologi][CST] ved Københavns Universitet og [Dansk Sprog- og Litteraturselskab][DSL] og bygger på [EuroWordNet][EWN]-traditionen. Denne nye udgave blev første gang udgivet i 2023 med støtte fra [Carlsbergfondet][Carlsbergfondet].
+Ud over de standardiserede WordNet-relationer såsom hyperonymi, hyponymi og meronymi indeholder DanNet en bred vifte af relationer arvet fra [EuroWordNet][EWN]-traditionen, herunder `wn:co_instrument_agent`, `dns:usedFor`, `dns:usedForObject` og domæneassociationer. Det er skabt af [Center for Sprogteknologi][CST] ved Københavns Universitet og [Det Danske Sprog- og Litteraturselskab][DSL]. Denne nye udgave blev første gang udgivet i 2023 med støtte fra [Carlsbergfondet][Carlsbergfondet].
 
 ## Hvad er nyt i denne udgave?
 Denne udgave (2023–) er en større omskrivning. Dataene er konverteret til en RDF-native repræsentation ved hjælp af [Ontolex-lemon][Ontolex]-standarden med [GWA-relationer][GWA], ca. 5.000 nye betydninger (primært adjektiver) er tilføjet, og mange uregelmæssigheder fra det gamle DanNet er rettet. Såkaldte "supersenses" er tilføjet på baggrund af SemDaX-korpussets mapping. En detaljeret ændringsliste er tilgængelig på [udgivelsessiden][releases].
@@ -19,7 +19,7 @@ Du kan gennemse ressourcen på [wordnet.dk][home] via søgefeltet. Hver synset-s
 
 [![Synsettet 'kage' i DanNet](/images/kage_dannet.png)](/dannet/data/synset-52)
 
-Dataene er frit tilgængelige under [CC BY-SA 4.0][license]-licensen og kan downloades i RDF/Turtle, CSV og WN-LMF XML fra [download-siden][downloads].
+Dataene er frit tilgængelige under [CC BY-SA 4.0][license]-licensen og kan downloades i RDF/Turtle, CSV, WN-LMF XML og DMLex fra [download-siden][downloads].
 
 ## Brug af DanNet i forskning
 * DanNet kan indlæses direkte via [WN-LMF][wn-lmf]-formatet i software-biblioteker som f.eks. [`wn`][pywn] (Python).
@@ -29,7 +29,7 @@ Dataene er frit tilgængelige under [CC BY-SA 4.0][license]-licensen og kan down
 Se universitetets [projektside][projectpage], hvis du vil citere DanNet eller finde relevante publikationer.
 
 [home]: https://wordnet.dk "DanNet"
-[DSL]: https://dsl.dk/ "Dansk Sprog- og Litteraturselskab"
+[DSL]: https://dsl.dk/ "Det Danske Sprog- og Litteraturselskab"
 [CST]: https://cst.ku.dk/ "Center for Sprogteknologi (Københavns Universitet)"
 [Carlsbergfondet]: https://www.carlsbergfondet.dk/da "Carlsbergfondet"
 [EWN]: http://www.illc.uva.nl/EuroWordNet/ "EuroWordNet"
@@ -46,8 +46,7 @@ Se universitetets [projektside][projectpage], hvis du vil citere DanNet eller fi
 [mcp]: /dannet/page/mcp "MCP-server"
 [wn-lmf]: /export/wn-lmf/dn "DanNet (WN-LMF)"
 [pywn]: https://github.com/goodmami/wn "Python wn-biblioteket"
-[Github]: https://github.com/kuhumcst/DanNet "GitHub-projektsiden"
 [downloads]: /dannet/page/downloads "Download datasæt"
-[releases]: https://wordnet.dk/dannet/page/releases "Tidligere udgivelser"
+[releases]: /dannet/page/releases "Tidligere udgivelser"
 [label-rewrite]: /dannet/page/label-rewrite "Sense/synset-labelformat"
 [projectpage]: https://cst.ku.dk/projekter/dannet "DanNet-projektsiden"

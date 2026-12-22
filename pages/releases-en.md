@@ -61,7 +61,7 @@ The newer DanNet releases use the release date as the version number, formatted 
 * `dns:shortLabel` has been regenerated for every synset. The old short labels were derived from corpus frequencies and would often drop homograph senses such as `hund_1§1`; the new ones are derived from the synset label itself.
 * The OEWN labels are now created based on the 2025 version of the Open English WordNet, and the GWA schema has been updated from `wn-lemon` 1.2 to 1.4.
 * Every dataset now states its own license explicitly: DanNet and DDS as CC BY-SA 4.0, COR as CC0 1.0, and the OEWN extension as CC BY 4.0. The full license texts and a README are now bundled inside the downloads themselves.
-* The dataset descriptions now include Open English WordNet-style statistics (`lime:entries`, `lime:lexicalizations`, `lime:concepts`, and averages) as well as `void:triples` counts for DanNet, DDS, and COR.
+* The dataset descriptions now include Open English WordNet-style statistics (`lime:lexicalEntries`, `lime:lexicalizations`, `lime:concepts`, and averages) as well as `void:triples` counts for DanNet, DDS, and COR.
 
 ## **2025-07-03**: Improved validity of WN-LMF
 * The WN-LMF export now passes validation as per the output of the `wn` command line program.
@@ -111,7 +111,7 @@ The newer DanNet releases use the release date as the version number, formatted 
 
 ## **2023-07-07**: Thousands of new links and schema updates
 * DanNet now has around 10K new links to the [CILI](https://github.com/globalwordnet/cili) which is also linked with the OEWN and other WordNets.
-* Some new relations (`dns:eqHypernym`, `dns:eqHyponym`, and `dns:eqSimilar`) have been added since `wn:ili` and `wn:eqSynonym` were not sufficient to cover the inter-WordNet links we now have.
+* Some new relations (`dns:eqHypernym`, `dns:eqHyponym`, and `dns:eqSimilar`) have been added since `wn:ili` and `wn:eq_synonym` were not sufficient to cover the inter-WordNet links we now have.
 * DanNet synsets now also have the raw DDO domain values from DSL that were present in the older versions of DanNet. These are represented with the `dc:subject` relation.
 * Furthermore, the sex/gender data from the older versions of DanNet has also been included. It is available via the new `dns:gender` relation.
 * To better facilitate graph navigation on the DanNet website, a new relation called `dns:linkedConcept` has been added to the DanNet schema. This relation is the inverse of `wn:ili` and is inferred in the large graph that can be queried on wordnet.dk/dannet.
@@ -135,7 +135,7 @@ There are too many changes in this initial release to list all of them in a succ
 
 * Around 5000 new senses have been added, mostly adjectives.
 * Many dataset inconsistencies and other undesirable properties have been cleaned up.
-* The entirety of DanNet has been converted to the Ontolex standard and uses the relations from the Global WordDet Association.
+* The entirety of DanNet has been converted to the Ontolex standard and uses the relations from the Global WordNet Association.
 * DanNet is now RDF-native; RDF schemas are also available covering e.g. the ontological types.
 * The DSL-derived DanNet IDs all resolve to actual RDF resources which can be viewed in a browser.
 * Several companion datasets are available for download and are also merged with the data on wordnet.dk.

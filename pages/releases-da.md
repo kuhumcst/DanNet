@@ -61,7 +61,7 @@ De nye DanNet-versioner bruger udgivelsesdatoen som versionsnummer, formateret s
 * `dns:shortLabel` er blevet genereret på ny for alle synsets. De gamle korte etiketter var afledt af korpusfrekvenser og udelod ofte homografbetydninger såsom `hund_1§1`; de nye er afledt af selve synset-etiketten.
 * OEWN-etiketterne er nu skabt på baggrund af 2025-versionen af Open English WordNet, og GWA-skemaet er opdateret fra `wn-lemon` 1.2 til 1.4.
 * Hvert datasæt angiver nu eksplicit sin egen licens: DanNet og DDS som CC BY-SA 4.0, COR som CC0 1.0 og OEWN-udvidelsen som CC BY 4.0. De fulde licenstekster og en README følger nu med inde i selve download-filerne.
-* Datasætbeskrivelserne indeholder nu statistik i Open English WordNet-stil (`lime:entries`, `lime:lexicalizations`, `lime:concepts` og gennemsnit) samt `void:triples`-optællinger for DanNet, DDS og COR.
+* Datasætbeskrivelserne indeholder nu statistik i Open English WordNet-stil (`lime:lexicalEntries`, `lime:lexicalizations`, `lime:concepts` og gennemsnit) samt `void:triples`-optællinger for DanNet, DDS og COR.
 
 ## **2025-07-03**: Forbedret validitet af WN-LMF
 * WN-LMF-eksporten valideres nu korrekt i henhold til outputtet fra `wn` kommandolinjeprogrammet.
@@ -111,7 +111,7 @@ De nye DanNet-versioner bruger udgivelsesdatoen som versionsnummer, formateret s
 
 ## **2023-07-07**: Tusinder af nye links samt skemaopdateringer
 * DanNet har nu omkring 10K nye links til [CILI](https://github.com/globalwordnet/cili), som også linker til OEWN og andre WordNets.
-* Flere nye relationer ( `dns:eqHypernym`, `dns:eqHyponym` og `dns:eqSimilar` ) er blevet tilføjet, da `wn:ili` og `wn:eqSynonym` ikke var nok til at beskrive de relationer vi har mellem forskellige WordNets nu.
+* Flere nye relationer ( `dns:eqHypernym`, `dns:eqHyponym` og `dns:eqSimilar` ) er blevet tilføjet, da `wn:ili` og `wn:eq_synonym` ikke var nok til at beskrive de relationer vi har mellem forskellige WordNets nu.
 * DanNet-synsets har nu også de rå DDO-domæneværdier fra DSL, der fandtes i gamle versioner af DanNet. Disse repræsenteres med  `dc:subject`-relationen.
 * Derudover er kønsdata fra de gamle versioner af DanNet også nu inkluderet. Det kan findes via den nye `dns:gender`-relation.
 * For at gøre det lettere at navigere i grafen på DanNet-hjemmesiden er en ny relation, `dns:linkedConcept`, blevet tilføjet til DanNet-skemaet. Denne relation er den omvendte relation af `wn:ili` og kan afledes i den store graf der kan udforskes på wordnet.dk/dannet.

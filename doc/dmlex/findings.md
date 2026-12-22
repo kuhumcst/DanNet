@@ -4,6 +4,10 @@ This document is the companion to `plan.md`. The plan says what the export
 does. This document says what surprised us on the way, and why. Each entry must
 be readable months later, by a reader who does not know the schemas.
 
+The findings are from August 2026, when the export held DanNet, COR and the
+sentiment data. The COR.SEM data and the English equivalents were added to
+the export later, and the section on the tenets does not cover them.
+
 Seven of the nine findings are faults in the artifacts of the standard or in
 its wording. They are not related to DanNet. Findings 1 and 9 are limits of the
 model itself. The first is a design limitation which the editors made on
@@ -135,14 +139,14 @@ metadata gives no clue.
 These dependencies are in the `:validate` alias. Therefore only validation
 pays for them.
 
-Memory is the other cost, and we learned it late. Xerces checks the identity
-constraints, for example the `keyref` over 753,858 member references, with
-tables that stay in memory for the full document. The 92 MB DanNet-only file
-validated in seconds under a default JVM heap. The 127 MB file with the COR
-inflections needs a heap of approximately 16 GB. If the heap is too small, the
+Memory is the other cost, and we learned it late. Xerces evaluates an
+`xs:assert` over a tree in memory, and it builds that tree for the full
+document when the schema has one assert. With the schema as published, the
+full export needs a heap of approximately 14 GB. If the heap is too small, the
 JVM becomes unresponsive or stops, and an attached REPL is lost with it.
-Therefore validate a full export in its own process, for example with
-`clj -J-Xmx16g -M:validate`.
+Therefore the validator in `dmlex_validate.clj` removes the asserts from the
+schema and checks those rules itself (`strip-asserts!` and
+`validate-asserts`). The validation then needs approximately 300 MB.
 
 ## 4. The two schemas do not agree about `homographNumber`
 
@@ -160,9 +164,9 @@ The JSON schema says that it is a string:
 
 The same property, in the same standard, at the same version, has two types
 that do not agree. Therefore one intermediate data structure cannot serialize
-into both formats without a conversion. The function `json-safe` in
-`dmlex.clj` does this conversion. If the committee aligns the two schemas,
-delete the function.
+into both formats without a conversion. The function `write-json!` in
+`dmlex.clj` does this conversion with its `:value-fn`. If the committee aligns
+the two schemas, delete the `:value-fn`.
 
 ## 5. No document can satisfy three of the uniqueness rules
 
@@ -240,23 +244,26 @@ the markers are the point. They must key on something else, or remove the
 rules. They already removed seven other constraints, as the comment at the top
 of the XSD explains.
 
-Our file is otherwise valid. Each other check of the validator passes, which
-includes the 753,858 member references of finding 2. The validation code
-counts these known schema errors apart from the real errors, and does not
-hide them. Therefore a genuine error cannot disappear into the pile.
+We first believed that the rest of the validation still worked. It does not.
+In a document with an `entry`, Xerces gives the errors above and then reports
+nothing about the other identity constraints. A repeated `id` passes, and so
+does a member reference to an `id` that does not exist. Therefore
+`validate-identity` in `dmlex_validate.clj` checks the ids and the member
+references itself. Its first run found 78 sense ids that occurred twice
+([#209](https://github.com/kuhumcst/DanNet/issues/209)).
 
 One caution: we confirmed this with one processor. The XSD rule is clear, and
 we believe that Xerces applies it correctly. But Saxon EE is the only other
 implementation, and we do not have it.
 
-The other direction is also important. `inflectedFormUnique` keys on `text`
-and on `@tag`. Both fields are simple types, so this constraint operates as
-intended. Therefore the export removes each duplicate pair of code and text
-before serialization. A repeated pair is a genuine error in `:errors`, not one
-of the 173,829 errors that the validator ignores. This generalizes into a
-cheap test: read the fields of a uniqueness constraint. If a field lands on
-mixed content, the constraint is dead, and its checks are your work. If all
-fields are simple types, the constraint applies, and you must satisfy it.
+The constraints that are written correctly fail in the same way.
+`inflectedFormUnique` keys on `text` and on `@tag`, and `labelTagUnique` keys
+on `@tag`. All of these fields are simple types. But an entry with the same
+inflected form twice passes, and so does a resource with the same label tag
+twice. The export removes each duplicate pair of code and text before
+serialization, because the validator would not report one. Therefore the
+fields of a constraint do not show whether it applies. While the three faulty
+constraints are in the schema, every uniqueness rule is your work.
 
 ## 6. An optional description that is not optional
 
@@ -476,7 +483,9 @@ Ten points worth a report:
 4. `homographNumber` is a number in the XML schema and in the prose, but a
    string in the JSON schema. See finding 4.
 5. No document can satisfy `entryUnique`, `definitionUnique` or
-   `exampleUnique`: they key on mixed-content elements. See finding 5.
+   `exampleUnique`: they key on mixed-content elements. In Xerces, the other
+   identity constraints then also stop working, e.g. the key on `@id`. See
+   finding 5.
 6. `partOfSpeechTagType` declares the description optional, but asserts that
    it is not empty. See finding 6.
 7. Section 1.2 uses the RFC 2119 keyword REQUIRED to classify parts of the

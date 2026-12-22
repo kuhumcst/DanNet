@@ -17,17 +17,16 @@ Hvis du bruger AI-assistenter som [Claude][Claude] eller [ChatGPT][ChatGPT], kan
 Hvis du har mod på at lære endnu mere, kan du også læse vores [SPARQL-guide][SPARQL guide], som lærer dig hvordan man kan fremsøge al mulig slags viden i DanNet ved at kode i vores interaktive editor.
 
 ## Hvem har lavet DanNet?
-DanNet er skabt af [Center for Sprogteknologi][CST] ved Københavns Universitet og [Dansk Sprog- og Litteraturselskab][DSL]. Denne udgave blev første gang udgivet i 2023 med støtte fra [Carlsbergfondet][Carlsbergfondet].
+DanNet er skabt af [Center for Sprogteknologi][CST] ved Københavns Universitet og [Det Danske Sprog- og Litteraturselskab][DSL]. Denne udgave blev første gang udgivet i 2023 med støtte fra [Carlsbergfondet][Carlsbergfondet].
 
 ## Er DanNet gratis at bruge?
 Ja. DanNet er gratis at bruge, udforske og dele. Alle data er tilgængelige under [CC BY-SA 4.0][license]-licensen.
 
 [home]: https://wordnet.dk "DanNet"
-[DSL]: https://dsl.dk/ "Dansk Sprog- og Litteraturselskab"
+[DSL]: https://dsl.dk/ "Det Danske Sprog- og Litteraturselskab"
 [CST]: https://cst.ku.dk/ "Center for Sprogteknologi (Københavns Universitet)"
 [Carlsbergfondet]: https://www.carlsbergfondet.dk/da "Carlsbergfondet"
 [license]: https://creativecommons.org/licenses/by-sa/4.0/ "CC BY-SA 4.0"
-[about]: /dannet/page/about "Om DanNet"
 [mcp]: /dannet/page/mcp "Brug DanNet med AI-værktøjer"
 [palads]: /dannet/data/synset-5028 "Palads-synset (dansk)"
 [palace]: https://wordnet.dk/dannet/external/en/oewn-03883542-n "Palace-synset (engelsk)"

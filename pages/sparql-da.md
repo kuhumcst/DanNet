@@ -25,7 +25,7 @@ subjekt  prædikat  objekt .
 
 Hver tripel er et enkelt faktum. Et subjekt er forbundet med et objekt via et prædikat (også kaldet en *egenskab*). Så simpelt er det. Al information i databasen er udtrykt på denne måde. Derfor kaldes en RDF-database også ofte en **triplestore**.
 
-> **BEMÆRK:** Hvis du vil vide hvorfor DanNet gemmer sine data som tripler, kan du læse den oprindelige [begrundelse](/dannet/page/rationale).
+> **BEMÆRK:** Hvis du vil vide hvorfor DanNet gemmer sine data som tripler, kan du læse den oprindelige [begrundelse](/dannet/page/rationale) (en).
 
 ### Et eksempel: definitionen af "kage"
 Her er en rigtig tripel fra DanNet, skrevet i **Turtle**-syntaks (det mest udbredte menneskelæsbare RDF-format):
@@ -230,7 +230,7 @@ ORDER BY DESC(?wup)
 
 [Kør denne forespørgsel](/dannet/sparql?query=PREFIX++dnf%3A++%3Chttps%3A//wordnet.dk/dannet/function/%3E%0APREFIX++ontolex%3A+%3Chttp%3A//www.w3.org/ns/lemon/ontolex%23%3E%0APREFIX++dn%3A+++%3Chttps%3A//wordnet.dk/dannet/data/%3E%0A%0ASELECT++%3Fsynset+%3Fwup%0AWHERE%0A++%7B+%3Fsynset++a++ontolex%3ALexicalConcept%0A++++FILTER+strstarts%28str%28%3Fsynset%29%2C+str%28dn%3A%29%29%0A++++BIND%28dnf%3Awup%28dn%3Asynset-54219%2C+%3Fsynset%29+AS+%3Fwup%29%0A++%7D%0AORDER+BY+DESC%28%3Fwup%29%0A&offset=0&limit=10&inference=auto&timeout=&distinct=true&enrichment=true)
 
-Synsettet scorer `1.0` mod sig selv, dets hypernym "kreds" kommer derefter, og scorerne falder med taksonomisk afstand. `dnf:path` og `dnf:lch` tager de samme to argumenter. Funktionerne sammenligner kun synsets inden for samme ordklasse og sprog, så par uden en fælles hypernym-sti (f.eks. et substantiv og et verbum, eller et dansk og et engelsk synset) returneres ubundne; `ORDER BY DESC(?wup)` sorterer dem nederst, så `LIMIT` beholder kun de nærmeste match. (`dnf:path` returnerer i stedet `0` for urelaterede par.)
+Synsettet scorer `1.0` mod sig selv, dets hypernym "kreds" kommer derefter, og scorerne falder med taksonomisk afstand. `dnf:path` og `dnf:lch` tager de samme to argumenter. Funktionerne sammenligner kun synsets inden for samme ordklasse og sprog, så par uden en fælles hypernym-sti (f.eks. et substantiv og et verbum, eller et dansk og et engelsk synset) returneres ubundne; `ORDER BY DESC(?wup)` sorterer dem nederst, så den første side viser de nærmeste match. (`dnf:path` returnerer i stedet `0` for urelaterede par.)
 
 
 ## OPTIONAL: håndtering af manglende data
@@ -500,15 +500,15 @@ Man behøver ikke at huske fulde URI'er. DanNets [SPARQL-endpoint](/dannet/sparq
 
 ### Links og eksterne ressourcer
 
-* DanNets SPARQL-endpoint er på: [`/dannet/sparql`](/dannet/sparql)*
-* Udforsk data på: [`wordnet.dk`](/)*
-* Den fulde SPARQL-specifikation: [W3C SPARQL 1.1 Query Language](https://www.w3.org/TR/sparql11-query/)*
-* En bredere SPARQL-tutorial (med Wikidata-eksempler): [SPARQL on Wikibooks](https://en.wikibooks.org/wiki/SPARQL)*
+* DanNets SPARQL-endpoint er på: [`/dannet/sparql`](/dannet/sparql)
+* Udforsk data på: [`wordnet.dk`](/)
+* Den fulde SPARQL-specifikation: [W3C SPARQL 1.1 Query Language](https://www.w3.org/TR/sparql11-query/)
+* En bredere SPARQL-tutorial (med Wikidata-eksempler): [SPARQL on Wikibooks](https://en.wikibooks.org/wiki/SPARQL)
 
 
 ## Appendiks A: SPARQL-editoren
 
-DanNets [SPARQL-editor](/dannet/sparql) er en browserbaseret grænseflade til at skrive og køre forespørgsler mod den offentlige DanNet-triplestore. Denne database indeholder ikke blot de centrale DanNet-data og tilhørende skemaer, men også sentimentdata fra [DDS](https://github.com/dsldk/danish-sentiment-lexicon), morfologiske data fra [COR](http://ordregister.dk), links til det [Collaborative Interlingual Index](https://github.com/globalwordnet/cili), samt et helt ekstra WordNet: [Open English WordNet](https://en-word.net/).
+DanNets [SPARQL-editor](/dannet/sparql) er en browserbaseret grænseflade til at skrive og køre forespørgsler mod den offentlige DanNet-triplestore. Denne database indeholder ikke blot de centrale DanNet-data og tilhørende skemaer, men også sentimentdata fra [DDS](https://github.com/dsldk/danish-sentiment-lexicon), morfologiske data fra [COR](http://ordregister.dk) og dets betydningsinventar COR.SEM, FrameNet-rammerne, links til det [Collaborative Interlingual Index](https://github.com/globalwordnet/cili), samt et helt ekstra WordNet: [Open English WordNet](https://en-word.net/).
 
 [![SPARQL-editoren med en SELECT-forespørgsel](/images/sparql-editor.png)](/dannet/sparql)
 
@@ -524,6 +524,7 @@ Under editoren er der flere kontroller:
 
 - **Resultater** sætter sidestørrelsen (10, 20, 50 eller 100 resultater pr. side). Bemærk at der er en hård grænse på 100 resultater pr. forespørgsel (også uanset en eksplicit `LIMIT`-klausul i forespørgslen).
 - **Kilde** vælger inferenstilstanden: *Auto* (standard) lader serveren bestemme, *Rå* forespørger kun den rå triplestore (hurtigere, men kan kræve mere komplekse forespørgsler), og *Afledt* gennemtvinger inferensmodellen (langsommere, men inkluderer tripler afledt via logisk inferens). Se [Rå, afledt og auto](#raa-afledt-og-auto) for detaljer.
+- **Tid** sætter forespørgslens timeout i sekunder (højst 30).
 - **Fjern dubletter** slår `DISTINCT` til/fra på resultaterne.
 - **Beriget** slår etiketberigelse (label enrichment) til/fra. Når det er aktiveret, slår editoren menneskelæsbare etiketter op for alle ressource-URI'er i resultaterne og fletter dem med RDF-ressourcerne, så man ikke behøver manuelt at joine på `rdfs:label` i hver forespørgsel. Det er også sådan ressourcer normalt vises på hele DanNet-websitet.
 
@@ -533,7 +534,7 @@ Resultater vises som en tabel med klikbare ressourcelinks. Hvis resultatsættet 
 
 Under resultaterne viser statusindikatorer om resultatet blev serveret fra cache og om inferens blev brugt. Et **JSON download**-link gør det muligt at gemme det aktuelle resultatsæt i et [standardiseret format](https://www.w3.org/TR/sparql12-results-json/).
 
-Den fulde forespørgselstilstand (forespørgselstekst, sidestørrelse, inferenstilstand, distinct, berigelse) er kodet i sidens URL, så man kan dele eller bogmærke enhver forespørgsel. "Kør denne forespørgsel"-linkene i denne guide fungerer præcis på denne måde.
+Den fulde forespørgselstilstand (forespørgselstekst, sidestørrelse, inferenstilstand, timeout, distinct, berigelse) er kodet i sidens URL, så man kan dele eller bogmærke enhver forespørgsel. "Kør denne forespørgsel"-linkene i denne guide fungerer præcis på denne måde.
 
 ### Rå, afledt og auto
 

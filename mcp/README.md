@@ -10,10 +10,10 @@ cd mcp
 # Install dependencies
 uv sync
 
-# Run locally (connects to wordnet.dk by default)
+# Run locally (uses a DanNet server on localhost:3456 if one answers, otherwise wordnet.dk)
 uv run dannet_mcp_server.py
 
-# Run against local DanNet server (localhost:3456)
+# Always use the local DanNet server (localhost:3456)
 uv run dannet_mcp_server.py --local
 ```
 
@@ -25,6 +25,10 @@ For remote access or deployment:
 uv run dannet_mcp_server.py --http --host 0.0.0.0 --port 8000
 ```
 
+In production the server runs in this mode as the `mcp` service of
+[docker-compose.yml](../docker/docker-compose.yml), and Caddy serves it at
+`https://wordnet.dk/mcp`.
+
 Test with MCP Inspector:
 ```bash
 npx @modelcontextprotocol/inspector
@@ -33,7 +37,7 @@ npx @modelcontextprotocol/inspector
 
 ## Claude Desktop Integration
 
-Edit `~/Library/Application\ Support/Claude/claude_desktop_config.json` (Mac example, YMMV):
+On a Mac, edit `~/Library/Application Support/Claude/claude_desktop_config.json`:
 
 ```json
 {

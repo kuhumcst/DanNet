@@ -17,7 +17,7 @@ By reading this guide you will learn how to use [SPARQL](https://www.w3.org/TR/s
 
 ## What is RDF?
 
-RDF (Resource Description Framework) is a way of representing knowledge as one or more interlinked graphs. The DanNet database models such graphs. Where relational databases (e.g. using SQL) store data in rows and columns, RDF databases stores data as **triples**, i.e. statements of the form:
+RDF (Resource Description Framework) is a way of representing knowledge as one or more interlinked graphs. The DanNet database models such graphs. Where relational databases (e.g. using SQL) store data in rows and columns, RDF databases store data as **triples**, i.e. statements of the form:
 
 ```
 subject  predicate  object .
@@ -126,7 +126,7 @@ The query reads:
 
 > Find any entry whose written form is 'kage', follow its senses to their synsets, and return each synset's label and definition.
 
-Notice the slash syntax in `ontolex:canonicalForm/ontolex:writtenRep`? This is so-called a [property path](#property-paths), explained below.
+Notice the slash syntax in `ontolex:canonicalForm/ontolex:writtenRep`? This is a so-called [property path](#property-paths), explained below.
 
 This particular query returns 3 rows of results:
 
@@ -230,7 +230,7 @@ ORDER BY DESC(?wup)
 
 [Run this query](/dannet/sparql?query=PREFIX++dnf%3A++%3Chttps%3A//wordnet.dk/dannet/function/%3E%0APREFIX++ontolex%3A+%3Chttp%3A//www.w3.org/ns/lemon/ontolex%23%3E%0APREFIX++dn%3A+++%3Chttps%3A//wordnet.dk/dannet/data/%3E%0A%0ASELECT++%3Fsynset+%3Fwup%0AWHERE%0A++%7B+%3Fsynset++a++ontolex%3ALexicalConcept%0A++++FILTER+strstarts%28str%28%3Fsynset%29%2C+str%28dn%3A%29%29%0A++++BIND%28dnf%3Awup%28dn%3Asynset-54219%2C+%3Fsynset%29+AS+%3Fwup%29%0A++%7D%0AORDER+BY+DESC%28%3Fwup%29%0A&offset=0&limit=10&inference=auto&timeout=&distinct=true&enrichment=true)
 
-The synset scores `1.0` against itself, its hypernym "kreds" comes next, and the scores fall off with taxonomic distance. `dnf:path` and `dnf:lch` take the same two arguments. The functions only compare synsets within the same part of speech and language, so pairs with no shared hypernym path (e.g. a noun and a verb, or a Danish and an English synset) come back unbound; `ORDER BY DESC(?wup)` sorts those to the bottom, so the `LIMIT` keeps just the closest matches. (`dnf:path` instead returns `0` for unrelated pairs.)
+The synset scores `1.0` against itself, its hypernym "kreds" comes next, and the scores fall off with taxonomic distance. `dnf:path` and `dnf:lch` take the same two arguments. The functions only compare synsets within the same part of speech and language, so pairs with no shared hypernym path (e.g. a noun and a verb, or a Danish and an English synset) come back unbound; `ORDER BY DESC(?wup)` sorts those to the bottom, so the first page holds the closest matches. (`dnf:path` instead returns `0` for unrelated pairs.)
 
 
 ## OPTIONAL: handling missing data
@@ -500,15 +500,15 @@ You don't need to memorize full URIs. The DanNet [SPARQL endpoint](/dannet/sparq
 
 ### Links & external resources
 
-* The DanNet SPARQL endpoint is at: [`/dannet/sparql`](/dannet/sparql)*
-* Browse the data at: [`wordnet.dk`](/)*
-* For the full SPARQL specification, see: [W3C SPARQL 1.1 Query Language](https://www.w3.org/TR/sparql11-query/)*
-* For a broader SPARQL tutorial (with Wikidata examples), see: [SPARQL on Wikibooks](https://en.wikibooks.org/wiki/SPARQL)*
+* The DanNet SPARQL endpoint is at: [`/dannet/sparql`](/dannet/sparql)
+* Browse the data at: [`wordnet.dk`](/)
+* For the full SPARQL specification, see: [W3C SPARQL 1.1 Query Language](https://www.w3.org/TR/sparql11-query/)
+* For a broader SPARQL tutorial (with Wikidata examples), see: [SPARQL on Wikibooks](https://en.wikibooks.org/wiki/SPARQL)
 
 
 ## Appendix A: The SPARQL editor
 
-The DanNet [SPARQL editor](/dannet/sparql) is a browser-based interface for writing and running queries against the public DanNet triplestore. This database comprises not just the core DanNet data and its associated schemas, but also the sentiment data in [DDS](https://github.com/dsldk/danish-sentiment-lexicon), the morphological data in [COR](http://ordregister.dk), links to the [Collaborative Interlingual Index](https://github.com/globalwordnet/cili), as well as an entire additional WordNet: the [Open English WordNet](https://en-word.net/).
+The DanNet [SPARQL editor](/dannet/sparql) is a browser-based interface for writing and running queries against the public DanNet triplestore. This database comprises not just the core DanNet data and its associated schemas, but also the sentiment data in [DDS](https://github.com/dsldk/danish-sentiment-lexicon), the morphological data in [COR](http://ordregister.dk) and its sense inventory COR.SEM, the FrameNet frames, links to the [Collaborative Interlingual Index](https://github.com/globalwordnet/cili), as well as an entire additional WordNet: the [Open English WordNet](https://en-word.net/).
 
 [![The SPARQL editor with a SELECT query](/images/sparql-editor.png)](/dannet/sparql)
 
@@ -524,6 +524,7 @@ Below the editor there are several controls:
 
 - **Results** sets the page size (10, 20, 50, or 100 results per page). Note that there is a hard limit of 100 results per request (also regardless of any explicit `LIMIT` clause in the query).
 - **Source** selects the inference mode: *Auto* (default) lets the server decide, *Raw* queries only the raw triplestore (faster, but can require writing complex queries), and *Inferred* forces the inference model (slower, but includes triples derived via logical inference). See [Raw, inferred, and auto](#raw-inferred-and-auto) for details.
+- **Time** sets the timeout of the query in seconds (at most 30).
 - **No duplicates** toggles `DISTINCT` on the results.
 - **Enriched** toggles label enrichment. When enabled, the editor looks up human-readable labels for all resource URIs in the results and merges them with the RDF resources, saving you from manually joining on `rdfs:label` in every query. This is also how resources are usually displayed throughout the DanNet website.
 
@@ -533,7 +534,7 @@ Results are displayed as a table with clickable resource links. If the result se
 
 Below the results, status indicators show whether the result was served from cache and whether inferencing was used. A **JSON download** link lets you save the current result set in a [standardised format](https://www.w3.org/TR/sparql12-results-json/).
 
-The full query state (query text, page size, inference mode, distinct, enrichment) is encoded in the page URL, so you can share or bookmark any query. The "Run this query" links throughout this guide work exactly this way.
+The full query state (query text, page size, inference mode, timeout, distinct, enrichment) is encoded in the page URL, so you can share or bookmark any query. The "Run this query" links throughout this guide work exactly this way.
 
 ### Raw, inferred, and auto
 

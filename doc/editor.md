@@ -274,7 +274,8 @@ runs on the release alone. A site that has just started hasn't read its
 merged file yet, and refuses a check without a base as busy until it has.
 
 Anyone can call the check in production, so the work on a change file has
-limits (see `limited` in web.edit). The load route has the same ones.
+limits (see `limited` in web.edit). The load route has the first three of
+them.
 
 - **Size:** the changes can hold 1 MB and the base 8 MB, each measured as
   the text of a change file (see `too-large?`). More is answered with 413.

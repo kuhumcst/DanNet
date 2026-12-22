@@ -23,9 +23,8 @@ relationstype? Eller er ordklassen på selve ordet forkert?
 
 ## Filerne
 
-Gennemgangen ligger i tre regneark i `doc/crosspos/`. De erstatter det
-regneark, vi tidligere lavede i hånden. Åbn filerne i Excel eller
-LibreOffice. To af dem skal du udfylde.
+Gennemgangen ligger i tre regneark i `doc/crosspos/`. Åbn filerne i Excel
+eller LibreOffice. To af dem skal du udfylde.
 
 | fil | par | din opgave |
 |---|---|---|
@@ -76,8 +75,8 @@ Der er to slags rettelser, og en række kan have brug for begge:
   - `wn:attribute`, når hypernymet er et egenskabssubstantiv og synsettet er et
     adjektiv, der udtrykker en værdi af det. Det er samme behandling som de
     omkring 5.400 tilfælde, vi allerede har rettet.
-  - `wn:exemplifies`, når synsettet er et eksempel på en brugsmarkering, for
-    eksempel {helvedes} under {bandeord}.
+  - `wn:exemplifies`, når synsettet er et eksempel på en brugsmarkering (se
+    eksemplet under `a4-deferred-crosspos.xlsx` nedenfor).
 
 Lad *status* stå tom, når du har udfyldt en af de to kolonner. En udfyldt
 kolonne betyder i sig selv, at rækken skal rettes.
@@ -153,7 +152,7 @@ forløb.
 
 ## Hvad sker der bagefter?
 
-Hver udfyldt række bliver til en automatisk rettelse i næste DanNet-udgivelse.
+Hver udfyldt række bliver til en rettelse i en kommende DanNet-udgivelse.
 Det er samme fremgangsmåde som for de omkring 5.600 relationer, vi allerede har
 behandlet. Skriv derfor kun værdier fra rullemenuerne i *status* og *ny
 relation*. Skriv en gyldig URI i *nyt hypernym*. Du kan kopiere URI'en fra

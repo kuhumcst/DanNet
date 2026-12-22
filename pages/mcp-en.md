@@ -32,7 +32,7 @@ The AI will query DanNet directly and give you answers based on our lexical data
 ## Technical details
 DanNet is registered in the MCP server registry as `io.github.kuhumcst/dannet`. For developers interested in the implementation, see the [MCP server source code][MCP source] on Github.
 
-[Claude]: https://claude.com/ "Claude fra Anthropic"
+[Claude]: https://claude.com/ "Claude by Anthropic"
 [ChatGPT]: https://chatgpt.com/ "ChatGPT by OpenAI"
 [MCP]: https://modelcontextprotocol.io/ "Model Context Protocol"
 [Claude Desktop]: https://claude.ai/download "Download Claude Desktop"

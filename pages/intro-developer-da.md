@@ -4,7 +4,7 @@
 * [Lingvist](/dannet/page/intro-linguist)
 
 # Hvad er DanNet?
-DanNet er et åbent dansk [WordNet][WordNet]: en struktureret leksikalsk database, der organiserer danske ord i synonymgrupper (synsets) forbundet via semantiske relationer. Det indeholder i øjeblikket ca. 70.000 synsets, der dækker ca. 62.000 ord. Det er skabt af [Center for Sprogteknologi][CST] (Københavns Universitet) og [Dansk Sprog- og Litteraturselskab][DSL] og er tilgængeligt i en interaktiv version på [wordnet.dk][home]. DanNet er designet til nemt at kunne integreres med andre leksikalske datakilder.
+DanNet er et åbent dansk [WordNet][WordNet]: en struktureret leksikalsk database, der organiserer danske ord i synonymgrupper (synsets) forbundet via semantiske relationer. Det indeholder i øjeblikket ca. 70.000 synsets, der dækker ca. 62.000 ord. Det er skabt af [Center for Sprogteknologi][CST] (Københavns Universitet) og [Det Danske Sprog- og Litteraturselskab][DSL] og er tilgængeligt i en interaktiv version på [wordnet.dk][home]. DanNet er designet til nemt at kunne integreres med andre leksikalske datakilder.
 
 DanNet-kildekoden er MIT-licenseret og tilgængelig (sammen med aktuelle og tidligere udgivelser af DanNet-datasættene) [på vores GitHub-repo][Github].
 
@@ -27,12 +27,12 @@ SPARQL-endpointet besvarer også programmatiske forespørgsler, som [SPARQL 1.1-
 
 ```python
 import wn
-from wn import taxonomy, similarity
+from wn import similarity
 
 wn.add("dannet-wn-lmf.xml.gz")
 dn = wn.Wordnet("dn")
 
-# Polysemi: flere veje til samme data
+# Polysemi: ét ord med flere betydninger
 for ss in dn.synsets("land"):
     print(ss.definition())
 
@@ -45,18 +45,18 @@ print(similarity.wup(ss1, ss2))
 
 Vi anbefaler [uv][uv] til at køre Python-scripts. Det håndterer afhængigheder automatisk. Eksemplerne i repoet er sat op som uv-scripts og kan køres direkte med f.eks. `uv run dannet_tutorial.py`.
 
-> **BEMÆRK:** WN-LMF indeholder kun officielle GWA-relationer; DanNet-specifikke relationer (såsom `used_for`) er kun tilgængelige i RDF-formatet.
+> **BEMÆRK:** WN-LMF indeholder kun officielle GWA-relationer; DanNet-specifikke relationer (såsom `dns:usedFor`) er kun tilgængelige i RDF-formatet.
 
 ### AI-integration
 En [MCP-server][mcp] er tilgængelig til integration med AI/LLM-værktøjer som Claude og ChatGPT. MCP-serverens URL er `https://wordnet.dk/mcp`. Den giver direkte adgang til DanNet-API'et og returnerer resultater som [JSON-LD][JSON-LD], som sprogmodellen kan fortolke ved hjælp af de medfølgende skemaer.
 
 ## Datasæt
-DanNet er tilgængeligt i en håndfuld forskellige datasæt formateret som enten RDF/Turtle, CSV eller WN-LMF XML. Alle datasæt er udgivet under [CC BY-SA 4.0][license]-licensen. Du kan [downloade dem her][downloads]. Alle udgivelser er også tilgængelige på [GitHub-udgivelsessiden][releases].
+DanNet er tilgængeligt i en håndfuld forskellige datasæt formateret som RDF/Turtle, CSV, WN-LMF XML eller DMLex. Alle datasæt er udgivet under [CC BY-SA 4.0][license]-licensen. Du kan [downloade dem her][downloads]. Alle udgivelser er også tilgængelige på [GitHub-udgivelsessiden][releases].
 
 RDF-datasættet er den kanoniske version. Det kan importeres i enhver moderne RDF-triplestore og forespørges med [SPARQL][SPARQL].
 
 ## Standarder og integrationer
-DanNet er modelleret ved hjælp af [Ontolex-lemon][Ontolex]-standarden med [tilføjelser][GWA RDF] fra [Global WordNet Association][GWA], hvilket gør det interoperabelt med andre WordNets og linked data-ressourcer. Det integrerer direkte med [COR][COR] (Det Centrale Ordregister), [DDS][DDS] (Det Danske Sentimentleksikon) og [Open English WordNet][OEWN].
+DanNet er modelleret ved hjælp af [Ontolex-lemon][Ontolex]-standarden med [tilføjelser][GWA RDF] fra [Global WordNet Association][GWA], hvilket gør det interoperabelt med andre WordNets og linked data-ressourcer. Det integrerer direkte med [COR][COR] (Det Centrale Ordregister) og dets betydningsinventar COR.SEM, [DDS][DDS] (Det Danske Sentimentleksikon), FrameNet og [Open English WordNet][OEWN].
 
 ## Teknologistak
 DanNet-kodebasen er et MIT-licenseret Clojure/ClojureScript-projekt på [GitHub][Github], bygget oven på [Apache Jena][jena] RDF-triplestore. Web-appen er en [Pedestal][pedestal]-baseret backend med en [Rum][rum]-frontend (React) og fungerer både som server-renderet site og single-page application.
@@ -72,7 +72,7 @@ Yderligere udviklerorienteret dokumentation:
 
 [home]: https://wordnet.dk "DanNet"
 [WordNet]: https://wordnet.princeton.edu/ "What is WordNet?"
-[DSL]: https://dsl.dk/ "Dansk Sprog- og Litteraturselskab"
+[DSL]: https://dsl.dk/ "Det Danske Sprog- og Litteraturselskab"
 [CST]: https://cst.ku.dk/ "Center for Sprogteknologi (Københavns Universitet)"
 [Ontolex]: https://www.w3.org/2016/05/ontolex/ "Lexicon Model for Ontologies"
 [GWA RDF]: https://globalwordnet.github.io/schemas/#rdf "GWA RDF schema"
@@ -81,7 +81,6 @@ Yderligere udviklerorienteret dokumentation:
 [DDS]: https://github.com/dsldk/danish-sentiment-lexicon "Det Danske Sentimentleksikon"
 [OEWN]: https://en-word.net/ "Open English WordNet"
 [license]: https://creativecommons.org/licenses/by-sa/4.0/ "CC BY-SA 4.0"
-[about]: /dannet/page/about "Om DanNet"
 [SPARQL]: https://www.w3.org/TR/sparql11-query/ "SPARQL 1.1 Query Language specification"
 [SPARQL endpoint]: /dannet/sparql "SPARQL-endpoint"
 [SPARQL protocol]: https://www.w3.org/TR/sparql11-protocol/ "SPARQL 1.1-protokollen"
