@@ -7,57 +7,12 @@ venv*
 mcp/.mcpregistry_github_token
 mcp/.mcpregistry_registry_token
 
-/resources/wordnet
-/resources/db/
 /export/
-dannet.ttl
 
-bootstrap/dannet
-bootstrap/from/
-
-# The new 2023 data for DanNet, downloaded from Google Sheets.
-bootstrap/other/dannet-new/adjectives.tsv
-bootstrap/other/dannet-new/multi-word-synsets.edn
-bootstrap/other/dannet-new/dannetsemid_synsetid.csv
-bootstrap/other/dannet-new/adj_suppl_brutto_221222.csv
-bootstrap/other/dannet-new/adj_suppl_cit_brutto_221222.csv
-bootstrap/other/dannet-new/artikeltyngde_bet 3.csv
-bootstrap/other/dannet-new/Mapning af ontotype til supersense.xlsx
-bootstrap/other/dannet-new/wordnetloom
-bootstrap/other/dannet-new/missing_supersenses_BSP.xlsx
-
-# Files downloaded from https://ordregister.dk/
-bootstrap/other/cor/cor1.02.tsv
-bootstrap/other/cor/cor1.5.1.0.tsv
-bootstrap/other/cor/corext1.0.tsv
-bootstrap/other/cor/cor.sem.1.0.tsv
-bootstrap/other/cor/COR.SEM_1.0_specifikation.html
-bootstrap/other/cor/ddo_bet_corlink.csv
-bootstrap/other/cor/ddo_bet_corextlink.csv
-bootstrap/other/cor/*.cordiff
-
-# File sent by Sanni in email on 2022-05-23 (renamed).
-bootstrap/other/sentiment/sense_polarities.tsv
-
-# The open English WordNet (downloaded via fetch-english-datasets!)
-bootstrap/other/english/english-wordnet-*.ttl
-bootstrap/other/english/english-wordnet-*.ttl.gz
-bootstrap/other/english/ili.ttl
-bootstrap/other/english/ili-map-pwn20.tab
-bootstrap/other/english/yaml
-bootstrap/other/english/senseidx.edn
-
-# The PreMOn FrameNet 1.7 dump (downloaded via ensure-framenet-dataset!)
-bootstrap/other/framenet/
-
-# Elexis
-bootstrap/other/elexis-wsd-1.1
-
-# ChainNet
-bootstrap/other/chainnet
+# The inputs of a build, none of which are in git
+/bootstrap/
 
 # Python temp files
-examples/venv
 examples/wn-lmf-validation.json
 
 .cpcache

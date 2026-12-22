@@ -3,9 +3,7 @@
            org.clojure/data.csv           {:mvn/version "1.1.1"}
            org.clojure/data.xml           {:mvn/version "0.2.0-alpha11"}
            org.clojure/data.json          {:mvn/version "2.5.2"}
-           org.clojure/math.combinatorics {:mvn/version "0.3.2"}
            clj-file-zip/clj-file-zip      {:mvn/version "0.1.0"}
-           clj-commons/clj-yaml           {:mvn/version "1.0.29"}
 
            ;; Our successor to Aristotle, on Jena 6.
            dk.cst/theophrastus            {:git/url "https://github.com/kuhumcst/theophrastus.git"
@@ -27,7 +25,6 @@
            ring/ring-core                 {:mvn/version "1.15.5"}
            com.cognitect/transit-clj      {:mvn/version "1.1.357"}
            dk.ative/docjure               {:mvn/version "1.22.0"}
-           com.cnuernber/ham-fisted       {:mvn/version "3.030"}
            com.cognitect/anomalies        {:mvn/version "0.1.12"}
 
            ;; https://github.com/taoensso/telemere/wiki/3-Config#java-logging
