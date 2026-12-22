@@ -91,7 +91,7 @@ LexicalEntry (ord)  →  LexicalSense  →  LexicalConcept (synset)
 
 ## Hvad er SPARQL?
 
-SPARQL er forespørgselssproget for RDF-data. Hvis SQL er måden man forespørger tabeller på, er SPARQL måden man forespørger grafer af tripler på. Det er ikke kun en DanNet-ting: SPARQL bruges i hele Linked Data-verdenen. Det mest kendte eksempel er [Wikidata](https://www.wikidata.org/), der eksponerer hele sin vidensbase (over 100 millioner elementer) gennem et [SPARQL-endpoint](https://query.wikidata.org/). De samme forespørgselskoncepter du lærer her, kan bruges direkte der. Faktisk bruger [SPARQL-wikibogen](https://en.wikibooks.org/wiki/SPARQL) Wikidata som det gennemgående eksempel og er et godt supplement til denne tutorial.
+SPARQL er forespørgselssproget for RDF-data. Hvis SQL er måden man forespørger tabeller på, er SPARQL måden man forespørger grafer af tripler på. Det gælder ikke kun for DanNet: SPARQL bruges i hele Linked Data-verdenen. Det mest kendte eksempel er [Wikidata](https://www.wikidata.org/), der stiller hele sin vidensbase (over 100 millioner elementer) til rådighed gennem et [SPARQL-endpoint](https://query.wikidata.org/). De samme forespørgselskoncepter du lærer her, kan bruges direkte der. Faktisk bruger [SPARQL-wikibogen](https://en.wikibooks.org/wiki/SPARQL) Wikidata som det gennemgående eksempel og er et godt supplement til denne tutorial.
 
 Det afgørende er: **en SPARQL-forespørgsel er et mønster af tripler med variabler i.** Databasen finder alle tripler der matcher ens mønster, og returnerer variablernes bindinger. Hvis du ikke har læst [afsnittet om RDF](#hvad-er-rdf) endnu, er det et godt tidspunkt nu.
 
@@ -354,9 +354,9 @@ WHERE
 
 [Kør denne forespørgsel](/dannet/sparql?query=PREFIX++ontolex%3A+%3Chttp%3A//www.w3.org/ns/lemon/ontolex%23%3E%0APREFIX++dn%3A+++%3Chttps%3A//wordnet.dk/dannet/data/%3E%0A%0ASELECT++%3Fword+%3Fsenses%0AWHERE%0A++%7B+%7B+SELECT++%3Fword+%28COUNT%28DISTINCT+%3Fsynset%29+AS+%3Fsenses%29%0A++++++WHERE%0A++++++++%7B+%3Fentry+ontolex%3AcanonicalForm/ontolex%3AwrittenRep+%3Fword+.%0A++++++++++%3Fentry+ontolex%3Asense/ontolex%3AisLexicalizedSenseOf+%3Fsynset%0A++++++++++FILTER+strstarts%28str%28%3Fentry%29%2C+str%28dn%3A%29%29%0A++++++++%7D%0A++++++GROUP+BY+%3Fword%0A++++++ORDER+BY+DESC%28%3Fsenses%29%0A++++++LIMIT+++10%0A++++%7D%0A++%7D%0A&offset=0&limit=10&inference=true)
 
-Denne forespørgsel bruger en [subquery](https://en.wikibooks.org/wiki/SPARQL/Subqueries) til at udføre aggregering og begrænsning i ét trin. `ORDER BY DESC(…)` sorterer faldende og `LIMIT` begrænser output. `FILTER STRSTARTS(…)` begrænser entries til DanNet-namespacet (se [Filtrering efter namespace](#filtrering-efter-namespace)), hvilket er vigtigt her, fordi triplestore'n også indeholder entries fra andre datasæt som COR og det engelske WordNet. Bemærk, at "Kør denne forespørgsel"-linket ovenfor sætter inferenstilstanden til *Afledt*; se [Rå, afledt og auto](#raa-afledt-og-auto) i appendikset for hvorfor det er vigtigt.
+Denne forespørgsel bruger en [subquery](https://en.wikibooks.org/wiki/SPARQL/Subqueries) til at udføre aggregering og begrænsning i ét trin. `ORDER BY DESC(…)` sorterer faldende og `LIMIT` begrænser output. `FILTER STRSTARTS(…)` begrænser ordene til DanNet-namespacet (se [Filtrering efter namespace](#filtrering-efter-namespace)), hvilket er vigtigt her, fordi triplestore'n også indeholder ord fra andre datasæt som COR og det engelske WordNet. Bemærk, at "Kør denne forespørgsel"-linket ovenfor sætter inferenstilstanden til *Afledt*; se [Rå, afledt og auto](#raa-afledt-og-auto) i appendikset for hvorfor det er vigtigt.
 
-> **BEMÆRK:** `ORDER BY` kan være meget dyrt på store resultatsæt, da det kræver, at databasen sorterer alle matchende rækker, før den returnerer nogen. Brug det sparsomt og foretruk forespørgsler der indsnævrer resultater med tripelmønstre først. Når det kombineres med `GROUP BY`, er sortering af et mindre aggregeret resultat (som i subquery'en ovenfor) langt billigere end sortering af det fulde resultatsæt.
+> **BEMÆRK:** `ORDER BY` kan være meget dyrt på store resultatsæt, da det kræver, at databasen sorterer alle matchende rækker, før den returnerer nogen. Brug det sparsomt og foretræk forespørgsler der indsnævrer resultater med tripelmønstre først. Når det kombineres med `GROUP BY`, er sortering af et mindre aggregeret resultat (som i subquery'en ovenfor) langt billigere end sortering af det fulde resultatsæt.
 
 ### Udforsk ontologiske typer
 
@@ -412,7 +412,7 @@ For almindelige udforskende forespørgsler kan man blot udelade `LIMIT` og `OFFS
 
 ## DanNet-specifikke relationer
 
-DanNet går ud over den standard WordNet-hypernym/hyponym-taksonomi. Med udgangspunkt i [datamodellen](#dannets-datamodel-forenklet) introduceret tidligere, koder den funktionelle og tematiske relationer der er værd at udforske.
+DanNet rækker ud over WordNets sædvanlige taksonomi af hypernymer og hyponymer. Med udgangspunkt i [datamodellen](#dannets-datamodel-forenklet) introduceret tidligere, koder det funktionelle og tematiske relationer der er værd at udforske.
 
 > **BEMÆRK:** et komplet overblik over de anvendte synset-relationer (grupperet efter type og med beskrivelser) findes på siden med [synset-relationer](/dannet/relations). Vælger man "Minimal" i menuen på den side, vises relationernes tekniske navne, dvs. dem der bruges i SPARQL-forespørgsler.
 
@@ -443,7 +443,7 @@ WHERE
 
 [Kør denne forespørgsel](/dannet/sparql?query=PREFIX++ontolex%3A+%3Chttp%3A//www.w3.org/ns/lemon/ontolex%23%3E%0APREFIX++lexinfo%3A+%3Chttp%3A//www.lexinfo.net/ontology/3.0/lexinfo%23%3E%0A%0ASELECT+DISTINCT++%3Fslang%0AWHERE%0A++%7B+%3Fsense++lexinfo%3Aregister++lexinfo%3AslangRegister+.%0A++++%3Fword+++ontolex%3Asense+++++%3Fsense+.%0A++++%3Fword+ontolex%3AcanonicalForm/ontolex%3AwrittenRep+%3Fslang%0A++%7D%0A&offset=0&limit=100&inference=auto&distinct=true&enrichment=true)
 
-Dette er et godt eksempel på noget der er svært at opdage blot ved at browse webgrænsefladen.
+Dette er et godt eksempel på noget der er svært at opdage blot ved at udforske webgrænsefladen.
 
 ### Krydslingvistiske links
 
@@ -474,9 +474,9 @@ WHERE
 
 [Kør denne forespørgsel](/dannet/sparql?query=PREFIX++dn%3A+++%3Chttps%3A//wordnet.dk/dannet/data/%3E%0A%0ASELECT++%3Fprop+%3Fvalue%0AWHERE%0A++%7B+dn%3Asynset-52++%3Fprop++%3Fvalue+%7D%0A&offset=0&limit=100&inference=auto&distinct=true&enrichment=true)
 
-Dette er SPARQL-ækvivalenten til "vis mig alt om denne ting". Det er den bedste måde at opdage hvilke egenskaber der er tilgængelige. Du kan også bare [besøge ressourcesiden](/dannet/data/synset-52) og browse de samme data visuelt.
+Dette er SPARQL-ækvivalenten til "vis mig alt om denne ting". Det er den bedste måde at opdage hvilke egenskaber der er tilgængelige. Du kan også bare [besøge ressourcesiden](/dannet/data/synset-52) og udforske de samme data visuelt.
 
-**Tænk i tripler.** Ethvert spørgsmål man vil stille oversættes til et mønster af tripler. "Hvilke ord er synonymer med X?" bliver til: "Find entries der har en betydning knyttet til det samme synset som X." Det [første forespørgselseksempel](#din-foerste-forespoergsel) demonstrerer denne tilgang trin for trin.
+**Tænk i tripler.** Ethvert spørgsmål man vil stille oversættes til et mønster af tripler. "Hvilke ord er synonymer med X?" bliver til: "Find ord der har en betydning knyttet til det samme synset som X." Det [første forespørgselseksempel](#din-foerste-forespoergsel) demonstrerer denne tilgang trin for trin.
 
 **Læs Turtle-formatet.** Besøg en hvilken som helst DanNet-ressourceside (f.eks. [synset-52](/dannet/data/synset-52)) og download [Turtle-repræsentationen](/dannet/data/synset-52?format=text/turtle). De prædikater man ser der, er de samme man bruger i sine SPARQL-forespørgsler.
 
@@ -491,7 +491,7 @@ Man behøver ikke at huske fulde URI'er. DanNets [SPARQL-endpoint](/dannet/sparq
 | **dns:** | https://wordnet.dk/dannet/schema/ | DanNet-specifikke egenskaber             |
 | **dnt:** | https://wordnet.dk/dannet/types/ | DanNet-ontologiske typer                 |
 | **dnc:** | https://wordnet.dk/dannet/concepts/ | Begreber i de ontologiske typer          |
-| **ontolex:** | http://www.w3.org/ns/lemon/ontolex# | Leksikalske entries, betydninger, former |
+| **ontolex:** | http://www.w3.org/ns/lemon/ontolex# | Ord, betydninger, former |
 | **wn:**  | https://globalwordnet.github.io/schemas/wn# | WordNet-relationer (hypernym, osv.)      |
 | **skos:** | http://www.w3.org/2004/02/skos/core# | Definitioner                             |
 | **rdfs:** | http://www.w3.org/2000/01/rdf-schema# | Etiketter (labels)                       |
@@ -522,7 +522,7 @@ To knapper sidder ved siden af editoren: **Eksekvér** kører forespørgslen, me
 
 Under editoren er der flere kontroller:
 
-- **Results** sætter sidestørrelsen (10, 20, 50 eller 100 resultater pr. side). Bemærk at der er en hård grænse på 100 resultater pr. forespørgsel (også uanset en eksplicit `LIMIT`-klausul i forespørgslen).
+- **Resultater** sætter sidestørrelsen (10, 20, 50 eller 100 resultater pr. side). Bemærk at der er en hård grænse på 100 resultater pr. forespørgsel (også uanset en eksplicit `LIMIT`-klausul i forespørgslen).
 - **Kilde** vælger inferenstilstanden: *Auto* (standard) lader serveren bestemme, *Rå* forespørger kun den rå triplestore (hurtigere, men kan kræve mere komplekse forespørgsler), og *Afledt* gennemtvinger inferensmodellen (langsommere, men inkluderer tripler afledt via logisk inferens). Se [Rå, afledt og auto](#raa-afledt-og-auto) for detaljer.
 - **Fjern dubletter** slår `DISTINCT` til/fra på resultaterne.
 - **Beriget** slår etiketberigelse (label enrichment) til/fra. Når det er aktiveret, slår editoren menneskelæsbare etiketter op for alle ressource-URI'er i resultaterne og fletter dem med RDF-ressourcerne, så man ikke behøver manuelt at joine på `rdfs:label` i hver forespørgsel. Det er også sådan ressourcer normalt vises på hele DanNet-websitet.
@@ -545,14 +545,14 @@ Den offentlige DanNet-triplestore indeholder både eksplicit erklærede tripler 
 - **Afledt** forespørger inferensmodellen, som inkluderer både rå tripler og logisk afledte. Det er langsommere, men mere komplet.
 - **Auto** (standard) prøver først den rå model og gentager automatisk med inferensmodellen, hvis den rå forespørgsel ikke returnerer nogen resultater.
 
-Auto fungerer godt til de fleste forespørgsler, men kan være misvisende, når en forespørgsel returnerer *nogle* resultater fra den rå model, som ikke er de resultater man forventede. For eksempel kan en forespørgsel der scanner entries på tværs af både DanNet og det engelske WordNet finde matches i de engelske data (som har eksplicitte `ontolex:isLexicalizedSenseOf`-tripler), mens den helt overser de danske data (hvor disse tripler er infererede). Da den rå model returnerede et ikke-tomt resultat, prøver Auto aldrig igen med inferens.
+Auto fungerer godt til de fleste forespørgsler, men kan være misvisende, når en forespørgsel returnerer *nogle* resultater fra den rå model, som ikke er de resultater man forventede. For eksempel kan en forespørgsel der scanner ord på tværs af både DanNet og det engelske WordNet finde matches i de engelske data (som har eksplicitte `ontolex:isLexicalizedSenseOf`-tripler), mens den helt overser de danske data (hvor disse tripler er infererede). Da den rå model returnerede et ikke-tomt resultat, prøver Auto aldrig igen med inferens.
 
 Når man ved, at ens forespørgsel afhænger af infererede tripler, bør man eksplicit sætte kilden til *Afledt*.
 
 
 ## Appendiks B: Hurtig oversigt
 
-**[RDF](#hvad-er-rdf)** er dataformatet. Al data i DanNet er gemt som **tripler**, dvs. simple udsagn af formen `subjekt prædikat objekt`. For eksempel: *synset-52 har-definitionen "sødt bagværk…"*. En samling af tripler udgør en graf.
+**[RDF](#hvad-er-rdf)** er dataformatet. Alle data i DanNet er gemt som **tripler**, dvs. simple udsagn af formen `subjekt prædikat objekt`. For eksempel: *synset-52 har-definitionen "sødt bagværk…"*. En samling af tripler udgør en graf.
 
 **[SPARQL](#hvad-er-sparql)** er forespørgselssproget for RDF-grafer. Man skriver et mønster af tripler med ubekendte **variabler** (markeret med `?`), og databasen finder så alle matchende tripler. Det svarer til hvordan SQL kan lave forespørgsler i tabeller, hvor man så her bare laver en mod en graf.
 

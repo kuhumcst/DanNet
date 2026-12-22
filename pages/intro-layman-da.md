@@ -4,14 +4,14 @@
 * [Lingvist](/dannet/page/intro-linguist)
 
 # Hvad er DanNet?
-DanNet er en gratis, online ordbog over dansk, der grupperer ord efter deres forskellige betydninger og kortlægger, hvordan disse betydninger forholder sig til hinanden. Du kan se, at et ["palads"][palads] bruges af en konge, at det bruges til at bo i, og at det kan have tårne, mure og et tag. Det er også koblet til det [tilsvarende ord][palace] på engelsk. Projektet bygger på årtiers dansk sprogforskning og indeholder i øjeblikket ca. 70.000 synsets, der dækker ca. 62.000 ord. Det er tilgængeligt på [wordnet.dk][home], hvor du kan søge og udforske disse forbindelser visuelt.
+DanNet er en gratis onlineordbog over dansk, der grupperer ord efter deres forskellige betydninger og kortlægger, hvordan disse betydninger forholder sig til hinanden. Du kan se, at et ["palads"][palads] bruges af en konge, at det bruges til at bo i, og at det kan have tårne, mure og et tag. Det er også koblet til det [tilsvarende ord][palace] på engelsk. Projektet bygger på årtiers dansk sprogforskning og indeholder i øjeblikket ca. 70.000 synsets, der dækker ca. 62.000 ord. Det er tilgængeligt på [wordnet.dk][home], hvor du kan søge og udforske disse forbindelser visuelt.
 
 ## Sådan bruger du DanNet
-Klik på **forstørrelsesglasset** i øverste venstre hjørne af siden for at søge efter et dansk ord. Når du vælger et søgeresultat, får du vist en side med ordets forskellige betydninger samt et radialdiagram, der visualiserer, hvordan ordet forbinder sig til andre ord via forskellige typer relationer. Du kan klikke på et hvilket som helst relateret ord i diagrammet eller på siden for at udforske videre.
+Klik på **forstørrelsesglasset** i øverste venstre hjørne af siden for at søge efter et dansk ord. Når du vælger et søgeresultat, får du vist en side med ordets forskellige betydninger samt et radialdiagram, der visualiserer, hvordan ordet hænger sammen med andre ord via forskellige typer relationer. Du kan klikke på et hvilket som helst relateret ord i diagrammet eller på siden for at udforske videre.
 
 [![Synsettet 'kage' i DanNet](/images/kage_dannet.png)](/dannet/data/synset-52)
 
-## Andre måder at bruge DanNet
+## Andre måder at bruge DanNet på
 Hvis du bruger AI-assistenter som [Claude][Claude] eller [ChatGPT][ChatGPT], kan du forbinde DanNet direkte, så AI'en kan slå danske ords betydninger og relationer op for dig. Se [siden om MCP-integration][mcp] for vejledning til opsætning.
 
 Hvis du har mod på at lære endnu mere, kan du også læse vores [SPARQL-guide][SPARQL guide], som lærer dig hvordan man kan fremsøge al mulig slags viden i DanNet ved at kode i vores interaktive editor.

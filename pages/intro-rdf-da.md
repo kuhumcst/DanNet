@@ -4,7 +4,7 @@
 * [Lingvist](/dannet/page/intro-linguist)
 
 # Hvad er DanNet?
-DanNet er et dansk WordNet udgivet som Linked Open Data, modelleret med [Ontolex-lemon][Ontolex] og [GWA-ontologien][GWA RDF]. Det indeholder i øjeblikket ca. 70.000 synsets, ca. 70.000 senser og ca. 62.000 leksikalske opslag. Det er skabt af [Center for Sprogteknologi][CST] (Københavns Universitet) og [Dansk Sprog- og Litteraturselskab][DSL] med støtte fra [Carlsbergfondet][Carlsbergfondet] og er tilgængeligt på [wordnet.dk][home].
+DanNet er et dansk WordNet udgivet som Linked Open Data, modelleret med [Ontolex-lemon][Ontolex] og [GWA-ontologien][GWA RDF]. Det indeholder i øjeblikket ca. 70.000 synsets, ca. 70.000 ordbetydninger og ca. 62.000 leksikalske opslag. Det er skabt af [Center for Sprogteknologi][CST] (Københavns Universitet) og [Dansk Sprog- og Litteraturselskab][DSL] med støtte fra [Carlsbergfondet][Carlsbergfondet] og er tilgængeligt på [wordnet.dk][home].
 
 ## RDF-arkitektur
 WordNet-dataene i DanNet afbildes til følgende [Ontolex-lemon][Ontolex]-typer:
@@ -54,7 +54,7 @@ Alle DanNet-datasæt er udgivet under [CC BY-SA 4.0][license]-licensen og kan do
 ## Offentlig adgang
 
 ### SPARQL-endpoint
-Et offentligt [SPARQL-endpoint][sparql] er tilgængeligt til forespørgsler mod grafen. Det inkluderer en interaktiv forespørgselseditor til at prøve forespørgsler i browseren. [SPARQL-guiden][SPARQL guide] viser hvordan man bruger SPARQL i konteksten af DanNets datamodel. Det offentlige endpoint har begrænsninger på resultatsætstørrelse og forespørgselstid.
+Et offentligt [SPARQL-endpoint][sparql] er tilgængeligt til forespørgsler mod grafen. Det inkluderer en interaktiv forespørgselseditor til at prøve forespørgsler i browseren. [SPARQL-guiden][SPARQL guide] viser hvordan man bruger SPARQL i konteksten af DanNets datamodel. Det offentlige endpoint har grænser for, hvor mange resultater en forespørgsel kan give, og hvor længe den må køre.
 
 Eksempelforespørgsel:
 

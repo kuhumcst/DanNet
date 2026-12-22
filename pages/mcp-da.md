@@ -23,14 +23,14 @@ På [claude.ai][Claude.ai] skal du gå til `Settings > Connectors` og klikke på
 ## Hvad kan du spørge om?
 Når forbindelsen er oprettet, kan du stille din AI-assistent spørgsmål som:
 
-- "Hvad er nogle synonymer for 'glad'?"
+- "Hvilke synonymer findes der for 'glad'?"
 - "Hvordan er 'hund' relateret til andre dyrebegreber i DanNet?"
 - "Hvilke ord er hyponymer af 'møbel'?"
 
 AI'en vil forespørge DanNet direkte og give dig svar baseret på vores leksikalske database.
 
 ## Tekniske detaljer
-DanNet er registreret i MCP-serverregistret som `io.github.kuhumcst/dannet`. For udviklere, der er interesserede i implementeringen, se [MCP-serverens kildekode][MCP source] på Github.
+DanNet er registreret i MCP-serverregistret som `io.github.kuhumcst/dannet`. Udviklere, der er interesserede i implementeringen, kan se [MCP-serverens kildekode][MCP source] på Github.
 
 [Claude]: https://claude.com/ "Claude fra Anthropic"
 [ChatGPT]: https://chatgpt.com/ "ChatGPT fra OpenAI"

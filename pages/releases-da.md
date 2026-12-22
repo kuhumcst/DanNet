@@ -8,7 +8,7 @@ De nye DanNet-versioner bruger udgivelsesdatoen som versionsnummer, formateret s
   * 4 pegede på synsets for verber, som OEWN har slået sammen med andre. Koblingerne peger nu på de sammenlagte synsets, f.eks. "ache; hurt; suffer" for {lide}, og hvert DanNet-synsets `wn:ili` er nu det sammenlagte synsets ILI.
 
 ## **2026-10-02**: Genskabte data fra DanNet 2
-* De 268 relationer, som DanNet 2.2 negerede, er nu `owl:NegativePropertyAssertion`-ressourcer ([Github issue #216](https://github.com/kuhumcst/DanNet/issues/216)), f.eks. er {ikkeryger} ikke agent for {ryge}. CSV-udgaven af DanNet 2.2 viste dem som almindelige relationer, så de har været påstået siden 2023.
+* De 268 relationer, som DanNet 2.2 negerede, er nu `owl:NegativePropertyAssertion`-ressourcer ([Github issue #216](https://github.com/kuhumcst/DanNet/issues/216)), f.eks. er {ikkeryger} ikke agent for {ryge}. CSV-udgaven af DanNet 2.2 viste dem som almindelige relationer, så de har været påstået fra 2023 og indtil nu.
 * 19629 brugseksempler fra DanNet 2, som gik tabt ved konverteringen i 2023, er tilbage, og 573 eksempler, som den satte på den forkerte betydning, er fjernet. 109 eksempler, som ikke passer til én bestemt betydning, er udeladt.
 * 3644 nye `wn:eq_synonym`-koblinger til Open English WordNet svarer til de eksisterende `wn:ili`-koblinger. 245 tvetydige ILI-koblinger har indtil videre ingen.
 * WN-LMF-eksporten giver kun et synset en ILI, når det har præcis én `wn:ili`, og intet andet synset deler den (6166 ILI'er).
@@ -58,7 +58,7 @@ De nye DanNet-versioner bruger udgivelsesdatoen som versionsnummer, formateret s
 * 14 tripler med omvendt eller selvmodsigende del-helhed-retning er blevet fjernet, f.eks. pølser angivet som dele af {dyr} frem for stof i det. De blev fundet ved hjælp af nye SHACL-shapes for meronymi.
 * Alle DanNet- og COR-ressourcer har nu `skos:inScheme`, som linker dem til RDF-ressourcen for det datasæt, de tilhører, på samme måde som OEWN markerer skematilhørsforhold. DDS er udeladt, da det kun annoterer DanNet-ressourcer.
 * Arvemarkeringer er nu anonyme ressourcer (blanke knuder) frem for navngivne `dn:inherit-*`-ressourcer. De er synset-metadata, så en unik IRI havde ingen funktion.
-* `dns:shortLabel` er blevet gendannet for alle synsets. De gamle korte etiketter var afledt af korpusfrekvenser og udelod ofte homografbetydninger såsom `hund_1§1`; de nye er afledt af selve synset-etiketten.
+* `dns:shortLabel` er blevet genereret på ny for alle synsets. De gamle korte etiketter var afledt af korpusfrekvenser og udelod ofte homografbetydninger såsom `hund_1§1`; de nye er afledt af selve synset-etiketten.
 * OEWN-etiketterne er nu skabt på baggrund af 2025-versionen af Open English WordNet, og GWA-skemaet er opdateret fra `wn-lemon` 1.2 til 1.4.
 * Hvert datasæt angiver nu eksplicit sin egen licens: DanNet og DDS som CC BY-SA 4.0, COR som CC0 1.0 og OEWN-udvidelsen som CC BY 4.0. De fulde licenstekster og en README følger nu med inde i selve download-filerne.
 * Datasætbeskrivelserne indeholder nu statistik i Open English WordNet-stil (`lime:entries`, `lime:lexicalizations`, `lime:concepts` og gennemsnit) samt `void:triples`-optællinger for DanNet, DDS og COR.
@@ -70,12 +70,12 @@ De nye DanNet-versioner bruger udgivelsesdatoen som versionsnummer, formateret s
 * Dublerede former er blevet fjernet.
 * Synset-selvreferencer er blevet fjernet.
 * For adjektiver, hvor `wn:hypernym`-relationen krydser ordklassegrænser, er denne relation blevet erstattet med den specialdesignede `dns:crossPoSHypernym`, som kan bruges til at skabe noget, der minder om hypernymiske relationer på tværs af forskellige ordklasser.
-  * BEMÆRK: Andre cross-PoS-hyperonymer er *ikke* blevet ændret i denne udgivelse, men de er udelukket fra WN-LMF-formatet indtil videre, da disse relationer teknisk set er ugyldige, når de er markeret som `wn:hypernym`.
+  * **BEMÆRK:** Andre cross-PoS-hyperonymer er *ikke* blevet ændret i denne udgivelse, men de er udelukket fra WN-LMF-formatet indtil videre, da disse relationer teknisk set er ugyldige, når de er markeret som `wn:hypernym`.
 * Dublerede ILI-links er blevet udelukket fra WN-LMF-formatet.
   * 1194 synsets i DanNet er linket til de samme ressourcer i `CILI`, hvilket ikke er en gyldig brug af relationen `wn:ili`!
 * Afledte `wn:hyponym`-links er nu *inkluderet* i WN-LMF-formatet.
 * `dns:supersense` er nu `wn:lexfile`, den tilsvarende relation i GWA-skemaet.
-  * Den engelske WordNet brugte faktisk ikke denne relation tidligere, men vil nu gøre det i fremtidige udgivelser (efter vores forespørgsel).
+  * Det engelske WordNet brugte faktisk ikke denne relation tidligere, men vil nu gøre det i fremtidige udgivelser (efter vores forespørgsel).
 * Forskellige mindre manuelle udelukkelser af synsets i WN-LMF-formatet for at opfylde valideringskrav.
 * OEWN-etiketterne er nu skabt på baggrund af 2024-versionen af Open English WordNet.
 * Synset indegrees er blevet genberegnet.
@@ -86,11 +86,11 @@ De nye DanNet-versioner bruger udgivelsesdatoen som versionsnummer, formateret s
   * Yderligere 3793 af disse er blevet til på baggrund af en ny mapping af ikke-mappede synsets.
 * Tilføjede valør/sentiment til 183 synsets taget fra det gamle DanNet 2 connotation-data.
 * De eksisterende links til 2022-udgaven af Open English WordNet er blevet erstattet af links til 2023-udgaven (nye synset-ID'er)
-* OEWN-udvidelsesdatasættet er blevet opdateret sådan at det bruger de new OEWN-synset-ID'er.
+* OEWN-udvidelsesdatasættet er blevet opdateret sådan at det bruger de nye OEWN-synset-ID'er.
 
 ## **2024-06-12**: WN-LMF som alternativt format
 * På baggrund af en forespørgsel via Github er WN-LMF nu blevet tilføjet som et alternativt format. Den nye fil, `dannet-wn-lmf.xml.gz`, kan bruges direkte i software som [goodmami/wn](https://github.com/goodmami/wn) (se også: [eksempel på Github](https://github.com/kuhumcst/DanNet/blob/master/examples/wn_lmf_query.py)). Desværre understøtter WN-LMF ikke det fulde sortiment af data som findes i DanNet; eksempelvis er vores ontologiske typer ikke at finde i dette format og det samme gælder DanNet-specifikke relationer som `bruges til`.
-* I alt 1906 dårlige kildehenvisninger til DDO er blevet fjernet fra datasættet. Disse `dns:source`-relationer var blevet oprettet automatisk baseret på ID'er der udelukkende eksister i DanNet, så derfor kan der ikke kildehenvises til DDO.
+* I alt 1906 dårlige kildehenvisninger til DDO er blevet fjernet fra datasættet. Disse `dns:source`-relationer var blevet oprettet automatisk baseret på ID'er der udelukkende eksisterer i DanNet, så derfor kan der ikke kildehenvises til DDO.
 * 88 Synset-definitioner er rettet således at opdelingen mellem titler og embeder er korrekt.
 * Synset indegrees er blevet genberegnet.
 
@@ -114,7 +114,7 @@ De nye DanNet-versioner bruger udgivelsesdatoen som versionsnummer, formateret s
 * Flere nye relationer ( `dns:eqHypernym`, `dns:eqHyponym` og `dns:eqSimilar` ) er blevet tilføjet, da `wn:ili` og `wn:eqSynonym` ikke var nok til at beskrive de relationer vi har mellem forskellige WordNets nu.
 * DanNet-synsets har nu også de rå DDO-domæneværdier fra DSL, der fandtes i gamle versioner af DanNet. Disse repræsenteres med  `dc:subject`-relationen.
 * Derudover er kønsdata fra de gamle versioner af DanNet også nu inkluderet. Det kan findes via den nye `dns:gender`-relation.
-* For bedre at kunne facilitere navigation af grafen på DanNet-hjemmesiden er en ny relation, `dns:linkedConcept`, blevet tilføjet til DanNet-skemaet. Denne relation er den omvendte relation af `wn:ili` og kan afledes i den store graf der kan udforskes på wordnet.dk/dannet.
+* For at gøre det lettere at navigere i grafen på DanNet-hjemmesiden er en ny relation, `dns:linkedConcept`, blevet tilføjet til DanNet-skemaet. Denne relation er den omvendte relation af `wn:ili` og kan afledes i den store graf der kan udforskes på wordnet.dk/dannet.
 
 ## **2023-06-01**: ~5000 links til Open English WordNet
 * Skemaoversættelserne er blevet opdateret.
@@ -134,11 +134,11 @@ Følgende ændringer af vores datasæt vil være tilgængelige i næste version:
 Der er for mange ændringer i denne første version til at opremse dem alle på en kortfattet måde:
 
 * Omkring 5000 nye betydninger er blevet tilføjet, primært adjektiver.
-* Der er blevet renset ud i mange uoverensstemmelser i datasættet og andre uønskede ting.
+* Der er blevet ryddet op i mange uoverensstemmelser og andre uønskede egenskaber i datasættet.
 * Hele DanNet er nu konverteret over til Ontolex-standarden og bruger relationerne fra Global WordNet Association.
 * DanNet er nu "RDF-native"; RDF-skemaer er også tilgængelige og dækker bl.a. ontologiske typer.
-* De DSL-afledte Dannet-ID'er oversættes nu til egentlige RDF-ressourcer der kan ses i en browser.
-* Diverse alternative datasæt kan også downloades og disse er også sammenføjet med det data der er på wordnet.dk.
+* De DSL-afledte DanNet-ID'er oversættes nu til egentlige RDF-ressourcer der kan ses i en browser.
+* Flere ledsagende datasæt kan også downloades, og de er også sammenføjet med de data der er på wordnet.dk.
 * Yderligere datapunkter er også blevet afledt fra vores "bootstrap"-data, f.eks. omvendte relationer.
 * Vores CSV-download er nu CSVW og inkluderer metadatafiler, der beskriver indholdet af kolonnerne.
 * DanNet-datasættene er nu tilgængelige under en CC BY-SA 4.0-licens og projektets kildekode under en MIT-licens.

@@ -59,7 +59,7 @@ RDF-datasættet er den kanoniske version. Det kan importeres i enhver moderne RD
 DanNet er modelleret ved hjælp af [Ontolex-lemon][Ontolex]-standarden med [tilføjelser][GWA RDF] fra [Global WordNet Association][GWA], hvilket gør det interoperabelt med andre WordNets og linked data-ressourcer. Det integrerer direkte med [COR][COR] (Det Centrale Ordregister), [DDS][DDS] (Det Danske Sentimentleksikon) og [Open English WordNet][OEWN].
 
 ## Teknologistak
-DanNet-kodebasen er et MIT-licenseret Clojure/ClojureScript-projekt på [GitHub][Github], bygget oven på [Apache Jena][jena] RDF-triplestore. Web-appen er et [Pedestal][pedestal]-baseret backend med et [Rum][rum] (React) frontend og fungerer både som server-renderet site og single-page application.
+DanNet-kodebasen er et MIT-licenseret Clojure/ClojureScript-projekt på [GitHub][Github], bygget oven på [Apache Jena][jena] RDF-triplestore. Web-appen er en [Pedestal][pedestal]-baseret backend med en [Rum][rum]-frontend (React) og fungerer både som server-renderet site og single-page application.
 
 ## Dokumentation
 Yderligere udviklerorienteret dokumentation:
